@@ -95,6 +95,7 @@ object Icons {
     val star = vec(STAR)
     val starFull = ImageVector.Builder(defaultWidth = 22.dp, defaultHeight = 22.dp, viewportWidth = 16f, viewportHeight = 16f).apply { addPath(PathParser().parsePathString(STAR).toNodes(), fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineJoin = StrokeJoin.Round) }.build()
     val down = vec("M8 2.8v7.4m-3-2.9 3 3 3-3M3.2 13.2h9.6"); val shield = vec("M8 1.9 13 3.7v3.9c0 3-2 5.3-5 6.5-3-1.2-5-3.5-5-6.5V3.7z"); val warn = vec("M8 2.5 14 13H2zM8 6.6v3M8 11.3h.01")
+    val read = vec("M8 4.6C6.700 3.500 4.700 3.100 2.300 3.200v8.900c2.400-.1 4.400.3 5.700 1.300 1.300-1 3.300-1.400 5.700-1.300V3.200C11.300 3.100 9.300 3.500 8 4.600zM8 4.600v8.800")
     val search = vec(dot(7.0, 7.0, 4.2), "m10.2 10.2 3.3 3.3"); val globe = vec(dot(8.0, 8.0, 5.7), "M2.3 8h11.4M8 2.3c3.5 3.7 3.5 7.7 0 11.4M8 2.3c-3.5 3.7-3.5 7.7 0 11.4"); val clock = vec(dot(8.0, 8.0, 5.7), "M8 4.8V8l2.2 1.5")
     val tab = vec("M4.5 3.5h7a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM2.5 6.5h11"); val folder = vec("M2.3 12V4.6c0-.6.5-1.1 1.1-1.1h2.9l1.5 1.7h4.8c.6 0 1.1.5 1.1 1.1V12c0 .6-.5 1-1.1 1H3.4c-.6 0-1.1-.4-1.1-1z")
     val mask = vec("M1.8 5.4c4-1.5 8.4-1.5 12.4 0 0 3.6-1.2 5.6-3.3 5.6-1.6 0-1.9-1.5-2.9-1.5S6.7 11 5.1 11C3 11 1.8 9 1.8 5.4z", "M4.5 7.3h1.7M9.8 7.3h1.7"); val key = vec(dot(5.3, 10.7, 2.8), "m7.3 8.7 5.5-5.5M10.5 5.5l1.8 1.8")

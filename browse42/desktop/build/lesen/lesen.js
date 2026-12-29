@@ -149,6 +149,6 @@ export function toggle(set, host) {
   document.querySelectorAll('video, audio').forEach((m) => { try { m.pause(); } catch { /* egal */ } });
   document.adoptedStyleSheets = [...before, page]; document.documentElement.append(box); scrollTo(0, 0);
   addEventListener('keydown', keys, true); addEventListener('wheel', hand, { passive: true }); addEventListener('touchmove', hand, { passive: true }); addEventListener('pagehide', gone);
-  globalThis[KEY] = { close, next, fail, talk: toggleTalk, change, get text() { return main.innerText; } };
+  globalThis[KEY] = { close, next, fail, talk: toggleTalk, pause: () => { if (state === 'on') toggleTalk(); }, change, get text() { return main.innerText; } };
   return true;
 }

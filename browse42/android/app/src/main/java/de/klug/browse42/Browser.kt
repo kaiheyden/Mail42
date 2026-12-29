@@ -64,6 +64,9 @@ class Tab(val isPrivate: Boolean, val opener: Tab? = null) {
     /** Adresse der Seite für den Werbeblocker, der in anderen Threads läuft. */
     @Volatile var pageUrl = ""
     @Volatile var shield = true
+    /** Lesemodus: möglich, offen. */
+    var readable by mutableStateOf(false)
+    var reading by mutableStateOf(false)
     /** Die Zählung für die neue Seite läuft schon, bevor die Seite sich meldet. */
     var counting = false
     /** Rückweg zur geladenen Seite, für Dateien, die sie selbst erzeugt. */
@@ -99,6 +102,10 @@ class Settings(context: Context) {
     class Pref<T>(start: T, private val save: (T) -> Unit) { private var s by mutableStateOf(start); var value: T get() = s; set(v) { s = v; save(v) } }
     val adblock = flag("adblock", true)
     val cookieBanner = flag("cookieBanner", true)
+    val readSize = Pref(p.getInt("readSize", 19)) { p.edit { putInt("readSize", it) } }
+    val readSerif = flag("readSerif", false)
+    val readTheme = Pref(p.getString("readTheme", "")!!) { p.edit { putString("readTheme", it) } }
+    val readRate = Pref(p.getFloat("readRate", 1f)) { p.edit { putFloat("readRate", it) } }
     val suggest = flag("suggest", true)
     val savePasswords = flag("savePasswords", true)
     val restore = flag("restore", true)
@@ -127,6 +134,7 @@ class Browser(val app: Application) {
     val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
     val talk = Talk(this, Thought(store, KeystoreVault(), http))
     @Volatile var filter: AdFilter? = null
+    val lesen = Lesen(this)
     private val kekse by lazy { Kekse.load(app.assets) }
     val filterReady = Job()
 
@@ -198,7 +206,7 @@ class Browser(val app: Application) {
         return t
     }
     fun select(t: Tab) {
-        t.lastUsed = System.nanoTime(); active = t; screen = Screen.WEB; finding = false; offer = null
+        active?.takeIf { it !== t }?.let(lesen::pause); t.lastUsed = System.nanoTime(); active = t; screen = Screen.WEB; finding = false; offer = null
         if (t.url.isNotEmpty() && t.web == null && !t.crashed) Web.wake(this, t)
         trim(6); save()
     }
@@ -218,7 +226,7 @@ class Browser(val app: Application) {
     fun canReopen() = closed != null
     fun reopen() { closed?.let { closed = null; newTab(it.url, false) } }
     fun closePrivate() = tabs.filter { it.isPrivate }.forEach(::close)
-    private fun drop(t: Tab) { t.web?.let { w -> (w.parent as? android.view.ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() }; t.web = null; t.state = null }
+    private fun drop(t: Tab) { lesen.gone(t); t.web?.let { w -> (w.parent as? android.view.ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() }; t.web = null; t.state = null }
     /** Nur die zuletzt genutzten Tabs bleiben geladen, die anderen kommen beim Antippen mit ihrem Stand zurück. */
     fun trim(keep: Int) {
         tabs.filter { it.web != null && it !== active }.sortedByDescending { it.lastUsed }.drop((keep - 1).coerceAtLeast(0)).forEach { t ->
@@ -258,6 +266,7 @@ class Browser(val app: Application) {
         val t = active ?: return false
         if (fullscreen != null) { fullscreen!!.second.onCustomViewHidden(); return true }
         if (finding) { stopFind(); return true }
+        if (t.reading) { lesen.toggle(t); return true }
         val w = t.web
         if (w != null && w.canGoBack()) { t.error = null; w.goBack(); return true }
         if (t.external) { close(t); return false }
@@ -348,10 +357,11 @@ class Browser(val app: Application) {
                 pending?.job?.cancel(); pending = Pending(tab, origin, user, password).also { p -> p.job = scope.launch { delay(2500); askSave(p) } }
             }
             "blob" -> Downloads.blob(this, m)
-            "bereit" -> { tab.reply = reply; if (settings.cookieBanner.value && Urls.site(origin) !in settings.adblockOff.value) scope.launch {
+            "bereit" -> { tab.reply = reply; lesen.check(tab, 300); if (settings.cookieBanner.value && Urls.site(origin) !in settings.adblockOff.value) scope.launch {
                 val url = tab.url; val w = tab.web; val code = withContext(Dispatchers.IO) { runCatching { kekse.page(url) }.getOrNull() } ?: return@launch
                 if (tab.web === w && tab.url == url) w?.evaluateJavascript(code, null)
             } }
+            "lesen" -> lesen.message(tab, m)
             "banner" -> tab.banner = if (m.optBoolean("hidden")) "ausgeblendet" else "abgelehnt"
         }
     }

@@ -42,7 +42,8 @@ class Thought(private val store: Store, private val vault: Vault, http: OkHttpCl
   const body = document.body, all = clean(body && body.innerText);
   let best = '';
   for (const el of document.querySelectorAll('article, main, [role=main]')) { const t = clean(el.innerText); if (t.length > best.length) best = t; }
-  const text = best.length > 400 && best.length > all.length * 0.35 ? best : all;
+  if (window.__b42lesen) best = clean(window.__b42lesen.text);
+  const text = window.__b42lesen || best.length > 400 && best.length > all.length * 0.35 ? best : all;
   return { title: document.title || '', url: location.href, text: text.slice(0, 200000), pdf: document.contentType === 'application/pdf' };
 })()"""
 

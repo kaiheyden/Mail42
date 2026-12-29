@@ -43,6 +43,8 @@ class SurfTest {
                     "/werbung" -> page("Werbung", "<h1>Werbung</h1><script src=/ads/cbr.js></script><img src=/bild.png>")
                     "/login" -> page("Anmelden", "<form action=/drin method=post><p><input id=u name=email autocomplete=username><p><input id=p type=password name=pass><p><button id=k>Anmelden</button></form>")
                     "/kekse", "/nurja" -> page("Kekse", "<h1>Text</h1><div id=hinweis role=dialog style='position:fixed;bottom:0;left:0;right:0;height:260px;background:#eee;z-index:99'><h2>Wir verwenden Cookies</h2><p>Wir und unsere Partner nutzen Cookies und ähnliche Techniken, um Inhalte zu personalisieren. Deine Einwilligung kannst du jederzeit widerrufen.</p>" + (if (r.path == "/kekse") listOf("Alle akzeptieren", "Alle ablehnen") else listOf("Alle akzeptieren", "Einstellungen")).joinToString("") { "<button onclick=\"document.title='$it';hinweis.remove()\">$it</button>" } + "</div>")
+                    "/artikel" -> { val satz = "Die Antwort auf die Frage nach dem Leben, dem Universum und dem ganzen Rest lautet zweiundvierzig, und sie wurde nach langem Rechnen gefunden. "
+                        page("Artikel", "<nav><a href=/>Start</a></nav><article><h1>Warum ausgerechnet 42?</h1><p>${satz.repeat(3)}</p><h2>Der Rechner</h2><p>${satz.repeat(4)}</p><ul><li>Erstens: $satz</li><li>Zweitens: $satz</li></ul>${"<p>${satz.repeat(4)}</p>".repeat(6)}</article><footer>Impressum</footer>").setHeader("content-security-policy", "style-src 'none'; script-src 'none'; require-trusted-types-for 'script'") }
                     "/drin" -> page("Drin", "<h1>Willkommen</h1>")
                     "/blob" -> page("Blob", "<a id=d download='bericht.txt'>Laden</a><script>d.href=URL.createObjectURL(new Blob(['Hallo Welt'],{type:'text/plain'}));function frei(){const a=document.createElement('a');a.download='sofort.csv';a.href=URL.createObjectURL(new Blob(['1;2'],{type:'text/csv'}));a.click();URL.revokeObjectURL(a.href)}</script><p><button id=f onclick=frei()>Frei</button>")
                     "/ki/v1/models" -> MockResponse().setBody("""{"data":[{"id":"claude-opus-5-6"},{"id":"claude-haiku-5-5"}]}""")
@@ -87,6 +89,13 @@ class SurfTest {
         ui { b.screen = Screen.WEB }; scenario.recreate(); waitFor("wieder da") { b.active!!.web != null && b.active!!.title == "Seite zwei" }
         assertTrue(ui { b.back() }); waitFor("beim ersten Tab") { b.active === first && b.tabs.size == 1 }
         waitFor("gespeichert") { b.store.tabs().singleOrNull()?.url == url("/eins") }
+    }
+    @Test fun lesemodus() {
+        open("/eins", "Seite eins"); assertFalse(ui { b.active!!.readable }); open("/artikel", "Artikel"); waitFor("Artikel erkannt") { b.active!!.readable }; shot("lesen-knopf")
+        ui { b.lesen.toggle(b.active!!) }; waitFor("Lesemodus") { b.active!!.reading }; val text = js("__b42lesen.text"); assertTrue("Zweitens" in text); assertFalse("Impressum" in text)
+        js("__b42lesen.change({size:22,theme:'sepia'})"); waitFor("gemerkt") { b.settings.readSize.value == 22 && b.settings.readTheme.value == "sepia" }; shot("lesen-sepia")
+        js("__b42lesen.change({size:19,theme:'dunkel'});__b42lesen.talk()"); Thread.sleep(2500); shot("lesen-vorlesen"); js("__b42lesen.pause()")
+        assertTrue(ui { b.back() }); waitFor("zu") { !b.active!!.reading }; assertEquals("Artikel", ui { b.active!!.title }); ui { b.settings.readTheme.value = "" }
     }
     @Test fun cookieBanner() {
         ui { b.load(url("/kekse")) }; waitFor("abgelehnt") { b.active!!.title == "Alle ablehnen" && b.active!!.banner == "abgelehnt" }

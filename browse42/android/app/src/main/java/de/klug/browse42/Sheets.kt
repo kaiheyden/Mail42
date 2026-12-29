@@ -48,6 +48,7 @@ fun Sheets(b: Browser, a: MainActivity) {
         Item(Icons.clock, "Verlauf", leave { b.screen = Screen.HISTORY }); Item(Icons.star, "Lesezeichen", leave { b.screen = Screen.BOOKMARKS }); Item(Icons.down, "Downloads", leave { b.screen = Screen.DOWNLOADS }); Item(Icons.key, "Passwörter", leave { b.screen = Screen.PASSWORDS }); Item(Icons.screen, "Tabs von anderen Geräten", leave { b.screen = Screen.DEVICES })
         if (web && tab != null) {
             Line()
+            if (tab != null && (tab.readable || tab.reading)) Item(Icons.read, if (tab.reading) "Lesemodus schließen" else "Lesemodus mit Vorlesen", leave { b.lesen.toggle(tab) })
             Item(Icons.search, "Auf der Seite suchen", leave { b.finding = true })
             Item(Icons.send, "An Gerät senden", leave { if (b.sync.on && b.sync.devices().isNotEmpty()) b.ask(Ask.Send(url, tab.name)) else b.screen = Screen.DEVICES })
             SwitchRow("Computer-Ansicht", null, Icons.screen, tab.desktop) { on -> tab.desktop = on; tab.web?.let { Web.applyAgent(it, on); it.reload() }; b.menu = false }

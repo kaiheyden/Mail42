@@ -157,13 +157,14 @@ object Web {
         }
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (Urls.host(url) != Urls.host(tab.url)) tab.icon = null
-            tab.url = url; tab.pageUrl = url; tab.shield = b.shieldOn(url); if (!tab.counting) tab.blocked = 0; tab.counting = false; tab.banner = ""; tab.progress = tab.progress.coerceIn(5, 95)
+            b.lesen.gone(tab); tab.url = url; tab.pageUrl = url; tab.shield = b.shieldOn(url); if (!tab.counting) tab.blocked = 0; tab.counting = false; tab.banner = ""; tab.progress = tab.progress.coerceIn(5, 95)
             if (failed != url) { tab.error = null; failed = null }
             if (b.offer?.tab === tab) b.offer = null
             if (tab.icon == null && !tab.isPrivate) b.loadIcon(tab)
         }
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-            tab.url = url; tab.forward = view.canGoForward()
+            if (tab.reading && url.substringBefore('#') != tab.url.substringBefore('#')) b.lesen.toggle(tab)
+            tab.url = url; tab.forward = view.canGoForward(); b.lesen.check(tab, 800)
             if (!isReload && !tab.isPrivate && Urls.isWeb(url) && failed != url) { val typed = tab.typed; tab.typed = false; val title = view.title?.takeIf { it != url && !it.startsWith("http") } ?: ""; b.scope.launch(Dispatchers.IO) { runCatching { b.store.addVisit(url, title, typed) } } }
             b.navigated(tab); b.save()
         }
@@ -171,7 +172,7 @@ object Web {
             val css = if (tab.shield) b.filter?.css(url).orEmpty() else ""
             if (css.isNotEmpty()) view.evaluateJavascript("(()=>{const s=document.createElement('style');s.textContent=${JSONObject.quote(css)};(document.head||document.documentElement).append(s)})()", null)
         }
-        override fun onPageFinished(view: WebView, url: String) { tab.progress = 100; tab.forward = view.canGoForward() }
+        override fun onPageFinished(view: WebView, url: String) { b.lesen.check(tab); tab.progress = 100; tab.forward = view.canGoForward() }
         override fun onReceivedError(view: WebView, r: WebResourceRequest, e: WebResourceError) {
             if (!r.isForMainFrame) return
             val url = r.url.toString()

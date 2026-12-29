@@ -217,6 +217,7 @@ private fun Bar(b: Browser, a: MainActivity, tab: Tab?) {
                         Text(buildAnnotatedString { append(host); withStyle(SpanStyle(color = c.muted)) { append(text.removePrefix(host)) } }, color = c.text, style = TextStyle(fontFamily = Inter, fontSize = 15.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
+                if (tab != null && (tab.readable || tab.reading) && !tab.loading) IconBtn(Icons.read, if (tab.reading) "Lesemodus schließen" else "Lesemodus", size = 19.dp, box = 42.dp, color = if (tab.reading) c.brand else c.muted) { b.lesen.toggle(tab) }
                 // Neu laden geht durch Ziehen und im Menü, dafür ist hier Platz für Deep Thought.
                 if (url.isNotEmpty() && tab?.loading == true) IconBtn(Icons.close, "Anhalten", size = 18.dp, box = 44.dp, color = c.muted) { tab.web?.stopLoading(); tab.progress = 100 }
                 Box(Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button) { b.talk.open() }.semantics { contentDescription = "Deep Thought" }, Alignment.Center) { ThoughtMark(26.dp, b.talk.busy) }

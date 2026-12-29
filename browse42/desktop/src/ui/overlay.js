@@ -62,6 +62,7 @@ const CARDS = {
       h('div.grow', {}, h('div.cut', {}, x.name), x.state === 'progress' && x.total ? h('div.prog', {}, h('i', { style: `width:${(x.received / x.total) * 100}%` })) : null, h('small.cut', {}, downloadText(x))),
       x.state === 'progress' ? [h('button.ib', { title: x.paused ? 'Weiter' : 'Anhalten', onclick: () => cmd('download-action', x.id, x.paused ? 'resume' : 'pause') }, icon(x.paused ? 'play' : 'pause')), h('button.ib', { title: 'Abbrechen', onclick: () => cmd('download-action', x.id, 'cancel') }, icon('close'))]
         : x.state === 'done' ? h('button.ib', { title: 'Im Ordner zeigen', onclick: () => cmd('download-action', x.id, 'show') }, icon('folder')) : h('button.ib', { title: 'Nochmal', onclick: () => cmd('download-action', x.id, 'retry') }, icon('reload')))) : h('p', { style: 'margin:0 8px' }, 'Noch nichts geladen.'))],
+  code: () => [h('button.item', { onclick: () => reply({ fetch: true }) }, icon('key'), h('div.grow', {}, 'Code aus Mail holen', h('small', {}, 'Nur, wenn der Absender zu dieser Seite gehört')))],
   pw: (d) => [d.suggestion ? h('button.item', { onclick: () => reply({ suggestion: true }) }, icon('key'), h('div.grow', {}, 'Sicheres Passwort nehmen', h('small', { style: 'font-family:ui-monospace,monospace' }, d.suggestion))) : null,
     ...d.list.map((e) => h('button.item', { onclick: () => reply({ id: e.id }) }, fav(e.icon, 'key'), h('div.grow', {}, h('div.cut', {}, e.username || 'Ohne Benutzername'), e.other ? h('small.cut', {}, `von ${e.host}`) : h('small', {}, '••••••••')))),
     h('button.item.foot', { onclick: () => reply({ manage: true }) }, icon('gear'), 'Passwörter verwalten')],
@@ -70,7 +71,7 @@ let current = null;
 window.ui.on('popover', ({ id, kind, data, dark: d }) => {
   dark(d);
   const fresh = current !== id; current = id;
-  const card = h('div.card' + (kind === 'pw' ? '.pw' : ''), { role: 'dialog' }, CARDS[kind](data).filter(Boolean));
+  const card = h('div.card' + (kind === 'pw' || kind === 'code' ? '.pw' : ''), { role: 'dialog' }, CARDS[kind](data).filter(Boolean));
   if (!fresh) card.style.animation = 'none';
   root.replaceChildren(h('div', { id: 'pop' }, card));
   const r = document.getElementById('pop').getBoundingClientRect();

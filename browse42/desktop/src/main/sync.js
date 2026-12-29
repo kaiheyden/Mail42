@@ -7,6 +7,7 @@
 const crypto = require('node:crypto');
 const os = require('node:os');
 const dns = require('node:dns').promises;
+const { pick: pickCode } = require('./mail-code');
 const { Imap } = require('./imap');
 const { isWeb } = require('./urls');
 
@@ -54,6 +55,16 @@ class Sync {
   get name() { return this.store.raw('sync.name') || os.hostname().replace(/\.(local|fritz\.box|lan|home)$/i, '').replace(/-/g, ' '); }
   secret() { return JSON.parse(this.vault.decryptString(Buffer.from(this.conf.secret, 'base64'))); }
   client(c, pass) { return new Imap({ host: c.host, port: c.port || 993, user: c.user, pass, tlsOptions: this.tlsOptions }); }
+
+  /** Wartet bis zu einer Minute auf eine Mail mit Anmeldecode für diese Seite. {code, from} | {other} | null */
+  async mailCode(url, alive = () => true, ms = 60000) {
+    const im = this.client(this.conf, this.secret().pass), end = Date.now() + ms; let other = null;
+    try {
+      await im.connect(); await im.login();
+      while (alive()) { const r = pickCode(await im.recent(), url); if (r?.code) return r; other = r; if (Date.now() > end) break; await new Promise((t) => setTimeout(t, 2000)); }
+      return other;
+    } finally { await im.logout(); }
+  }
 
   /** Einrichten. Ohne Code ist es das erste Gerät, dann entsteht ein neuer. */
   async setup({ mail, pass, host, port, code }) {

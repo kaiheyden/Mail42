@@ -74,7 +74,7 @@ class Tab {
     wc.on('did-start-navigation', (d) => {
       if (!d.isMainFrame || d.isSameDocument) return;
       this.pendingUrl = d.url; this.readable = this.reading = false; this.blocked = 0; this.banner = '';
-      win().closePopover(['prompt-perm', 'pw']);
+      win().closePopover(['prompt-perm', 'pw', 'code']);
     });
     wc.on('did-navigate', (_e, url, status) => {
       const previous = this.url;

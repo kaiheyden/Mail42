@@ -84,6 +84,12 @@ class Imap {
     const r = await this.cmd(`UID FETCH ${range} (UID BODY.PEEK[])`);
     return r.lines.filter((p) => /^\* \d+ FETCH/i.test(String(p[0]))).map((p) => ({ uid: Number(/UID (\d+)/i.exec(p.filter((x) => typeof x === 'string').join(' '))?.[1]), raw: p.find((x) => Buffer.isBuffer(x))?.toString('latin1') || '' })).filter((m) => m.uid);
   }
+  /** Die jüngsten Mails im Posteingang, neueste zuerst: [{raw, at}]. Nur lesend, nichts wird als gelesen markiert. */
+  async recent(count = 8) {
+    const n = Number(/\* (\d+) EXISTS/i.exec((await this.cmd('EXAMINE INBOX')).lines.map((p) => p[0]).join('\n'))?.[1] || 0); if (!n) return [];
+    const r = await this.cmd(`FETCH ${Math.max(1, n - count + 1)}:${n} (INTERNALDATE BODY.PEEK[]<0.150000>)`);
+    return r.lines.filter((p) => /^\* \d+ FETCH/i.test(String(p[0]))).map((p) => ({ at: Date.parse(/INTERNALDATE "([^"]+)"/i.exec(p.filter((x) => typeof x === 'string').join(' '))?.[1].trim().replace(/-/g, ' ').replace(/ (\d{4})$/, ' +$1') || ''), raw: p.find((x) => Buffer.isBuffer(x))?.toString('latin1') || '' })).filter((m) => m.at).reverse();
+  }
   async remove(uids) {
     if (!uids.length) return;
     const set = uids.join(','); await this.cmd(`UID STORE ${set} +FLAGS.SILENT (\\Deleted)`);

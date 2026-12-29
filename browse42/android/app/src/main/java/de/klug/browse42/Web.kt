@@ -53,9 +53,10 @@ object Web {
     private fun profile(tab: Tab) = if (tab.isPrivate) privateProfile else if (tab.space == Raum.KLUG) KLUG else null
     fun cookies(tab: Tab): CookieManager = profile(tab)?.let { n -> runCatching { ProfileStore.getInstance().getProfile(n)!!.cookieManager }.getOrNull() } ?: CookieManager.getInstance()
     private const val KLUG = "raum-klug"
-    private fun klug() = if (privateSupported) runCatching { ProfileStore.getInstance().getProfile(KLUG) }.getOrNull() else null
-    fun clearKlug() { klug()?.apply { cookieManager.removeAllCookies(null); cookieManager.flush(); webStorage.deleteAllData() } }
-    fun flush() { CookieManager.getInstance().flush(); klug()?.cookieManager?.flush() }
+    /** Für ein Profil, das es noch nicht gibt, liefert Android keine Null, sondern eine leere Hülle, die beim Benutzen abstürzt. */
+    private fun klug() = if (privateSupported) runCatching { ProfileStore.getInstance().run { if (KLUG in allProfileNames) getProfile(KLUG) else null } }.getOrNull() else null
+    fun clearKlug() { runCatching { klug()?.apply { cookieManager.removeAllCookies(null); cookieManager.flush(); webStorage.deleteAllData() } } }
+    fun flush() { CookieManager.getInstance().flush(); runCatching { klug()?.cookieManager?.flush() } }
 
     fun wake(b: Browser, tab: Tab) {
         val w = create(b, tab) ?: return

@@ -51,6 +51,20 @@ function webPage() {
     if (user && username) { set(user, username); lastUser = username; }
     if (pass) set(pass, password);
   });
+  // ---------- Anmeldecodes ----------
+  const oneChar = (i) => i.maxLength === 1 && /^(text|tel|number|)$/.test(i.getAttribute('type') || '');
+  const codeField = (el) => el instanceof HTMLInputElement && /^(text|tel|number|)$/.test(el.getAttribute('type') || '') && (/one-time-code/.test(el.autocomplete)
+    || /\b(otp|totp|2fa|mfa|tan)\b|one.?time|passcode|(verif\w*|security|auth\w*|login|sms|e?mail|sicherheits|best(ä|ae)tigungs|einmal|anmelde)[ _-]?(code|pin)|code eingeben|enter.{0,12}code/i.test(`${el.name} ${el.id} ${el.placeholder} ${el.getAttribute('aria-label') || ''} ${el.labels?.[0]?.textContent.slice(0, 80) || ''}`.replace(/([a-z])([A-Z])/g, '$1 $2')));
+  let codeTarget = null;
+  const offerCode = (el) => { if (!codeField(el) || loginField(el) || !visible(el) || el.value) return; codeTarget = el; ipcRenderer.send('pw', 'code', { rect: rect(el) }); };
+  addEventListener('focusin', (e) => { if (e.isTrusted) offerCode(e.target); }, true);
+  addEventListener('click', (e) => { if (e.isTrusted && e.target === document.activeElement) offerCode(e.target); }, true);
+  addEventListener('input', (e) => { if (e.isTrusted && e.target === codeTarget) ipcRenderer.send('pw', 'hide'); }, true);
+  ipcRenderer.on('code-fill', (_e, code) => {
+    if (!codeTarget?.isConnected) return;
+    const row = inputs(codeTarget.form || document).filter(oneChar);
+    if (oneChar(codeTarget) && row.length >= code.length) [...code].forEach((c, i) => set(row[i], c)); else set(codeTarget, code);
+  });
   // Anmeldung erkannt: Zugang merken, der Browser fragt danach, ob er gespeichert werden soll.
   let sent = '';
   const capture = (root) => {

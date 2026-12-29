@@ -13,7 +13,8 @@ class PasswordFlow {
     const url = event.senderFrame.url;
     if (!isWeb(url)) return;
     if (name === 'offer') return this.offer(tab, url, data);
-    if (name === 'hide') return tab.win.closePopover(['pw']);
+    if (name === 'hide') return tab.win.closePopover(['pw', 'code']);
+    if (name === 'code') return this.code(tab, url, data);
     if (name === 'user' && typeof data.username === 'string') return void this.users.set(tab.id, { host: hostOf(url), username: data.username.slice(0, 300) });
     if (name === 'submit' && typeof data.password === 'string') return this.submitted(tab, url, data);
   }
@@ -36,6 +37,20 @@ class PasswordFlow {
     wc.focus();
     if (answer.suggestion) return wc.mainFrame.send('pw-fill', { password: suggestion, fresh: true });
     if (hit) { const { username, password } = this.app.passwords.reveal(hit.id); wc.mainFrame.send('pw-fill', { username, password }); }
+  }
+  /** Feld für einen Anmeldecode. Ins Postfach schaut Browse42 erst nach dem Klick, und nur Codes vom passenden Absender kommen auf die Seite. */
+  async code(tab, url, { rect }) {
+    if (tab !== tab.win.active || !rect || !this.app.sync.on || tab.waitsCode || !url.startsWith('https:') && !process.env.BROWSE42_TEST) return;
+    const z = tab.wc.getZoomFactor(), c = tab.win.contentRect(), wc = tab.wc;
+    const answer = await tab.win.ask('code', {}, { at: { x: c.x + rect.x * z - 14, y: c.y + (rect.y + rect.height) * z - 6, above: c.y + rect.y * z + 8 }, focus: false, tab });
+    const here = () => !tab.gone && tab.wc === wc && !wc.isDestroyed() && isWeb(wc.mainFrame.url) && hostOf(wc.mainFrame.url) === hostOf(url);
+    if (!answer?.fetch || !here()) return;
+    tab.waitsCode = true; tab.win.toast('Ich schaue in dein Postfach …');
+    try {
+      const r = await this.app.sync.mailCode(url, here); if (!here()) return;
+      if (r?.code) { wc.mainFrame.send('code-fill', r.code); tab.win.toast(`Code von ${r.from} eingesetzt`); }
+      else tab.win.toast(r?.other ? `Der neueste Code kam von ${r.other} und gehört nicht zu dieser Seite` : 'In den letzten Mails ist kein Code');
+    } catch { if (here()) tab.win.toast('Dein Postfach ist gerade nicht erreichbar'); } finally { tab.waitsCode = false; }
   }
   submitted(tab, url, { username, password }) {
     if (tab.win.isPrivate || !this.app.store.get('savePasswords') || !this.app.passwords.available() || !password || password.length > 1000) return;

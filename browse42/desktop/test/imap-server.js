@@ -17,6 +17,8 @@ function imapServer({ user = 'kai@example.com', pass = 'geheim', idle = true } =
       if (up === 'LIST' && /"\*"/.test(rest)) return say('* LIST (\\HasNoChildren) "/" INBOX', '* LIST (\\HasNoChildren \\Drafts) "/" "Entw&APw-rfe"', `${tag} OK`);
       if (up === 'LIST') return say('* LIST (\\Noselect) "/" ""', `${tag} OK`);
       if (up === 'CREATE') { box.set(f, { validity: 7, next: 1, items: [] }); return say(`${tag} OK`); }
+      if (up === 'EXAMINE') return say(`* ${(box.get(f || 'INBOX')?.items || []).length} EXISTS`, `${tag} OK`);
+      if (up === 'FETCH') { (box.get('INBOX')?.items || []).forEach((m, i) => { s.write(`* ${i + 1} FETCH (INTERNALDATE "${m.date}" BODY[]<0> {${m.raw.length}}\r\n`); s.write(m.raw); s.write(')\r\n'); }); return say(`${tag} OK`); }
       if (up === 'SELECT') { if (!box.has(f)) return say(`${tag} NO fehlt`); c.folder = f; return say(`* ${list().items.length} EXISTS`, '* OK [UIDVALIDITY 7] ok', `${tag} OK`); }
       if (up === 'APPEND') { const b = box.get(f); b.items.push({ uid: b.next++, raw: data, flags: /\(([^)]*)\)/.exec(rest)?.[1] }); for (const o of clients) if (o.folder === f) o.s.write(`* ${b.items.length} EXISTS\r\n`); return say(`${tag} OK`); }
       if (up === 'UID FETCH') { const head = /HEADER\.FIELDS/.test(rest); for (const m of uids(rest.split(' ')[0])) { const d = head ? Buffer.from((/^X-Browse42:.*$/im.exec(m.raw.toString('latin1'))?.[0] || '') + '\r\n\r\n') : m.raw; s.write(`* ${list().items.indexOf(m) + 1} FETCH (UID ${m.uid} BODY[${head ? 'HEADER.FIELDS (X-BROWSE42)' : ''}] {${d.length}}\r\n`); s.write(d); say(')'); } return say(`${tag} OK`); }

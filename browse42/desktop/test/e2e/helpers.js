@@ -17,6 +17,7 @@ function site() {
     const u = new URL(q.url, 'http://x');
     const send = (body, type = 'text/html') => { s.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }); s.end(body); };
     if (u.pathname === '/login') return send(html('Anmelden', '<form method=post action=/drin><input name=username autocomplete=username><input name=password type=password><button>Los</button></form>'));
+    if (u.pathname === '/code') return send(html('Code', '<form><label>Bestätigungscode <input id=c></label></form><p>' + Array.from({ length: 6 }, (_x, i) => `<input class=z maxlength=1 name=otp-${i} style=width:30px>`).join('') + '</p>'));
     if (u.pathname === '/drin') return send(html('Drin', '<h1>Willkommen</h1>'));
     if (u.pathname === '/datei.bin') { s.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="Bericht.bin"' }); return s.end(Buffer.alloc(50000, 1)); }
     if (u.pathname === '/fenster') return send(html('Fenster', '<a id=neu href=/zwei target=_blank>neu</a><button id=auf onclick="w=window.open(\'/popup\')">auf</button><script>onmessage=e=>document.title=e.data</script>'));

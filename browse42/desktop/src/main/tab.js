@@ -243,7 +243,7 @@ class Tab {
       sep();
       if (!isInternal(this.url)) {
         if (this.readable) add(this.reading ? 'Lesemodus schließen' : 'Lesemodus', () => lesen.toggle(this));
-        add('Seite per Mail senden', () => this.app.mailPage(this));
+        items.push(this.app.mailEntry(win, this));
         add('Als PDF sichern …', () => this.app.savePdf(this));
         add('Drucken …', () => wc.print());
         sep();

@@ -298,7 +298,23 @@ class Browser {
     if (r.canceled) return;
     try { await fs.promises.writeFile(r.filePath, await tab.wc.printToPDF({ printBackground: true, preferCSSPageSize: true })); tab.win.toast('Als PDF gesichert'); } catch { tab.win.toast('Das PDF ließ sich nicht sichern.'); }
   }
-  mailPage(tab) { shell.openExternal(`mailto:?subject=${encodeURIComponent(tab.title)}&body=${encodeURIComponent(tab.url)}`); }
+/** Untermenü „Seite per Mail“. Der Entwurf landet im Postfach und steht damit in Mail42 bereit. */
+  mailEntry(w, t) {
+    const link = `mailto:?subject=${encodeURIComponent(t?.title || '')}&body=${encodeURIComponent(t?.url || '')}`;
+    const put = (pdf) => (this.sync.on ? this.mailDraft(t, pdf) : (w.openInternal('geraete'), w.toast('Dafür brauche ich dein Postfach. Richte hier zuerst den Abgleich ein.')));
+    return { label: 'Seite per Mail', enabled: isWeb(t?.url), submenu: [
+      { label: 'PDF als Entwurf in Mail42', click: () => put(true) }, { label: 'Link als Entwurf in Mail42', click: () => put(false) }, { type: 'separator' },
+      { label: 'Link im Mailprogramm öffnen', click: () => shell.openExternal(link) },
+    ] };
+  }
+  async mailDraft(tab, pdf) {
+    const { title, url } = tab;
+    try {
+      if (pdf) tab.win.toast('PDF wird erstellt …');
+      await require('./mail').putDraft(this.sync, { title, url, pdf: pdf ? await tab.wc.printToPDF({ printBackground: true, preferCSSPageSize: true }) : null });
+      tab.win.toast('Liegt in Mail42 bei den Entwürfen');
+    } catch (e) { tab.win.toast(e.message.length < 90 ? e.message : 'Das PDF ließ sich nicht erstellen.'); }
+  }
   async remoteSuggest(engine, q) {
     try {
       const res = await net.fetch(ENGINES[engine].suggest.replace('%s', encodeURIComponent(q)), { credentials: 'omit', signal: AbortSignal.timeout(2500) });
@@ -363,7 +379,7 @@ class Browser {
       show('In Seite suchen …', key + '+F', () => w.openFind(), { enabled: !!t?.wc }),
       show('Drucken …', key + '+P', () => t.wc.print(), { enabled: web }),
       { label: 'Als PDF sichern …', enabled: web, click: () => this.savePdf(t) },
-      { label: 'Seite per Mail senden', enabled: web, click: () => this.mailPage(t) },
+      this.mailEntry(w, t),
       this.sendEntry(w, t),
       { type: 'separator' },
       show('Einstellungen', key + '+,', () => w.openInternal('einstellungen')),
@@ -386,7 +402,7 @@ class Browser {
         item('Neuer Tab', 'CmdOrCtrl+T', () => (w() ? w().newTab() : this.openWindow())), item('Neues Fenster', 'CmdOrCtrl+N', () => this.openWindow()), item('Neues privates Fenster', 'CmdOrCtrl+Shift+N', () => this.openWindow({ isPrivate: true })),
         item('Geschlossenen Tab öffnen', 'CmdOrCtrl+Shift+T', () => (w() ? w().reopen() : this.reopenWindow())), { type: 'separator' },
         item('Adresse eingeben', 'CmdOrCtrl+L', () => w()?.focusAddress()), item('Tab schließen', 'CmdOrCtrl+W', () => w()?.closeTab(t())), item('Fenster schließen', 'CmdOrCtrl+Shift+W', () => w()?.win.close()), { type: 'separator' },
-        { label: 'Als PDF sichern …', click: () => t() && this.savePdf(t()) }, item('Drucken …', 'CmdOrCtrl+P', () => t()?.wc?.print()),
+        { label: 'Als PDF sichern …', click: () => t() && this.savePdf(t()) }, { label: 'PDF als Entwurf in Mail42', click: () => isWeb(t()?.url) && (this.sync.on ? this.mailDraft(t(), true) : w().openInternal('geraete')) }, item('Drucken …', 'CmdOrCtrl+P', () => t()?.wc?.print()),
         ...(MAC ? [] : [item('Einstellungen', 'Ctrl+,', () => w()?.openInternal('einstellungen')), { role: 'quit', label: 'Beenden' }]),
       ] },
       { label: 'Bearbeiten', submenu: [{ role: 'undo', label: 'Rückgängig' }, { role: 'redo', label: 'Wiederholen' }, { type: 'separator' }, { role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' }, { role: 'pasteAndMatchStyle', label: 'Ohne Formatierung einfügen' }, { role: 'selectAll', label: 'Alles auswählen' }, { type: 'separator' }, item('In Seite suchen …', 'CmdOrCtrl+F', () => w()?.openFind())] },

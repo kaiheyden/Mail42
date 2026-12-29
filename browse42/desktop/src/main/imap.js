@@ -78,7 +78,7 @@ class Imap {
     }
     throw new ImapError('Der Ordner lässt sich im Postfach nicht anlegen.', 'ordner');
   }
-  append(message) { return this.cmd(`APPEND ${quote(this.folder)} (\\Seen)`, { literal: message }); }
+  append(message, flags = '\\Seen') { return this.cmd(`APPEND ${quote(this.folder)} (${flags})`, { literal: message }); }
   /** Alle Nachrichten ab einer Nummer: [{uid, raw}] */
   async fetch(range) {
     const r = await this.cmd(`UID FETCH ${range} (UID BODY.PEEK[])`);

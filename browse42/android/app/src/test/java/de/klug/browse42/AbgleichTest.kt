@@ -29,6 +29,10 @@ class AbgleichTest {
             tabs = listOf(RemoteTab("https://hin.example/$i", "")); sync.tabsChanged(); Thread.sleep((0L..30L).random())
             assertTrue(sync.send(sync.devices()[0].id, "https://her.example/$i", "x")); wait("Seite $i am Rechner") { peer().getJSONArray("got").toString().replace("\\/", "/").contains("her.example/$i\"") }
         }
-        assertEquals(40, got.size); sync.leave()
+        assertEquals(40, got.size)
+        val pdf = "%PDF-1.7 ".toByteArray() + ByteArray(4000) { 7 }; assertEquals(null, sync.draft("Grüße: ein Titel, der länger ist als eine Zeile im Kopf einer Mail 👋 und weiter", "https://ü.example/", pdf))
+        val raw = peer().getJSONArray("drafts").getString(0); assertTrue(raw.startsWith("From: kai@example.com\r\nSubject: =?UTF-8?B?R3LDvMOfZ")); val parts = raw.split("--" + Regex("boundary=\"([^\"]+)").find(raw)!!.groupValues[1])
+        assertEquals(4, parts.size); assertTrue(pdf.contentEquals(java.util.Base64.getMimeDecoder().decode(parts[2].substringAfter("\r\n\r\n")))); assertTrue("https://ü.example/" in String(java.util.Base64.getMimeDecoder().decode(parts[1].substringAfter("\r\n\r\n"))))
+        sync.leave()
     }
 }

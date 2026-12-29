@@ -74,6 +74,11 @@ class Imap(private val host: String, private val port: Int, private val user: St
         throw ImapNo("Der Ordner lässt sich im Postfach nicht anlegen.")
     }
     fun append(message: ByteArray) { cmd("APPEND ${q(folder)} (\\Seen)", message) }
+    /** Legt einen Entwurf ab. false, wenn das Postfach keinen Ordner dafür hat. */
+    fun draft(message: ByteArray): Boolean {
+        val to = Mail.draftsFolder(cmd("LIST \"\" \"*\"").first.map { it.text to it.data }) ?: return false
+        sock.soTimeout = 120_000; cmd("APPEND ${q(to)} (\\Draft \\Seen)", message); return true
+    }
     private fun uid(l: Line) = Regex("UID (\\d+)", RegexOption.IGNORE_CASE).find(l.text)?.groupValues?.get(1)?.toLong()
     private fun items(range: String, what: String) = cmd("UID FETCH $range (UID $what)").first.filter { Regex("^\\* \\d+ FETCH", RegexOption.IGNORE_CASE).containsMatchIn(it.text) }.mapNotNull { l -> uid(l)?.let { MailItem(it, l.data ?: ByteArray(0)) } }
     fun fetch(range: String): List<MailItem> { news = false; return items(range, "BODY.PEEK[]") }

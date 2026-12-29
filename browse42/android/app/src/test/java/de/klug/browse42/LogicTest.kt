@@ -65,6 +65,11 @@ class LogicTest {
         println("Regeln ${f.size}, laden $load ms, je Anfrage ${(System.nanoTime() - t1) / 2_000_000} µs, ohne Schlüsselwort ${f.javaClass}")
     }
 
+    @Test fun entwurfOrdner() {
+        fun f(vararg l: String) = Mail.draftsFolder(l.map { it to null })
+        assertEquals("INBOX.Drafts", f("* LIST () \".\" INBOX", "* LIST () \".\" INBOX.Drafts")); assertEquals("[Gmail]/Entw&APw-rfe", f("* LIST () \"/\" Drafts", "* LIST (\\Drafts) \"/\" \"[Gmail]/Entw&APw-rfe\"")); assertEquals(null, f("* LIST () \"/\" Archiv"))
+        assertEquals("a Bcc: x@y.z", Mail.word("a\r\nBcc: x@y.z"))
+    }
     @Test fun keksRegeln() {
         val f = java.io.File("src/main/assets"); val k = Kekse(java.io.File(f, "kekse.js").readText(), java.io.File(f, "regeln.txt").readText()); assertTrue("Regeln ${k.count}", k.count > 1000)
         val a = k.page("https://example.org/"); assertTrue(a.endsWith("hidden:r.hidden}))})")); assertTrue("rules:[]" in a)

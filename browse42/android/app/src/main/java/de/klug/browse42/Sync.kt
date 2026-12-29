@@ -57,6 +57,15 @@ class Sync(private val store: Store, private val vault: Vault, private val hooks
     var name: String get() = store.kv("sync.name") ?: android.os.Build.MODEL ?: "Android"
         set(v) { store.setKv("sync.name", v.trim().take(60).ifEmpty { null }); now() }
     private fun secret() = JSONObject(vault.decrypt(Base64.getDecoder().decode(conf()!!.getString("secret"))))
+    /** Legt eine Seite als Entwurf ins Postfach. Liefert den Fehlertext oder null. */
+    fun draft(title: String, url: String, pdf: ByteArray?): String? {
+        val c = conf() ?: return "Dafür brauche ich dein Postfach."; var i: Imap? = null
+        return try {
+            i = Imap(c.getString("host"), c.getInt("port"), c.getString("user"), secret().getString("pass"), factory); i.connect(); i.login()
+            if (i.draft(Mail.draft(c.getString("user"), title, url, pdf))) null else "In deinem Postfach finde ich keinen Ordner für Entwürfe."
+        } catch (e: ImapNo) { if (e.login) e.message else "Das Postfach hat den Entwurf abgelehnt. Vielleicht ist die Seite zu groß." }
+        catch (e: Exception) { "Das Postfach ist gerade nicht erreichbar." } finally { i?.close() }
+    }
     fun code(): String = runCatching { secret().getString("code") }.getOrDefault("")
     fun devices(): List<Device> = JSONObject(store.kv("sync.devices") ?: "{}").let { o -> o.keys().asSequence().map { k -> val d = o.getJSONObject(k); val t = d.getJSONArray("tabs"); Device(k, d.getString("name"), d.getString("os"), d.getLong("at"), (0 until t.length()).map { i -> t.getJSONObject(i).let { RemoteTab(it.getString("url"), it.optString("title")) } }) }.filter { System.currentTimeMillis() - it.at < 60 * 86_400_000L }.sortedByDescending { it.at }.toList() }
 

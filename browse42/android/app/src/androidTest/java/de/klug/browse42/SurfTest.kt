@@ -97,6 +97,10 @@ class SurfTest {
         js("__b42lesen.change({size:19,theme:'dunkel'});__b42lesen.talk()"); Thread.sleep(2500); shot("lesen-vorlesen"); js("__b42lesen.pause()")
         assertTrue(ui { b.back() }); waitFor("zu") { !b.active!!.reading }; assertEquals("Artikel", ui { b.active!!.title }); ui { b.settings.readTheme.value = "" }
     }
+    @Test fun seiteAlsPdf() {
+        open("/artikel", "Artikel"); var pdf: ByteArray? = null; var done = false; ui { b.scope.launch { pdf = Mail.pdf(b, b.active!!); done = true } }; waitFor("PDF", 40) { done }
+        assertTrue("PDF-Datei", pdf != null && String(pdf!!, 0, 5) == "%PDF-" && pdf!!.size > 2000); ui { b.ask(Ask.Mailing(b.active!!, "Warum ausgerechnet 42?")) }; shot("mail"); ui { b.asks.clear() }
+    }
     @Test fun cookieBanner() {
         ui { b.load(url("/kekse")) }; waitFor("abgelehnt") { b.active!!.title == "Alle ablehnen" && b.active!!.banner == "abgelehnt" }
         ui { b.load(url("/nurja")) }; waitFor("Kekse") { b.active!!.title == "Kekse" }; Thread.sleep(5000); assertEquals("Nie zustimmen", "Kekse", ui { b.active!!.title })

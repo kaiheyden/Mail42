@@ -50,6 +50,7 @@ fun Sheets(b: Browser, a: MainActivity) {
             Line()
             if (tab != null && (tab.readable || tab.reading)) Item(Icons.read, if (tab.reading) "Lesemodus schließen" else "Lesemodus mit Vorlesen", leave { b.lesen.toggle(tab) })
             Item(Icons.search, "Auf der Seite suchen", leave { b.finding = true })
+            Item(Icons.mail, "Seite per Mail", leave { b.ask(Ask.Mailing(tab, tab.name)) })
             Item(Icons.send, "An Gerät senden", leave { if (b.sync.on && b.sync.devices().isNotEmpty()) b.ask(Ask.Send(url, tab.name)) else b.screen = Screen.DEVICES })
             SwitchRow("Computer-Ansicht", null, Icons.screen, tab.desktop) { on -> tab.desktop = on; tab.web?.let { Web.applyAgent(it, on); it.reload() }; b.menu = false }
             Item(Icons.home, "Zum Startbildschirm hinzufügen", leave { a.pin(tab) }); Item(Icons.print, "Drucken oder als PDF sichern", leave { a.print(tab) })
@@ -113,6 +114,10 @@ private fun AskSheet(b: Browser, a: MainActivity, ask: Ask) {
             Field(title, { title = it }, "Name"); Field(folder, { folder = it }, "Ordner (leer lassen für keinen)")
             Buttons("Entfernen", "Fertig", onNo = { b.store.removeBookmark(ask.mark.id); b.version++; done() }) { b.store.updateBookmark(ask.mark.copy(title = title.ifBlank { ask.mark.title }, folder = folder.trim())); b.version++; done() }
         }
+        is Ask.Mailing -> Question("Seite per Mail", ask.title) { Column {
+            Row42("Als Link", "Öffnet eine neue Mail in Mail42", Icons.mail, onClick = { done(); Mail.link(b, ask.tab.url, ask.title) })
+            Row42("Als PDF", if (b.sync.on) "Legt einen Entwurf mit Anhang in dein Postfach" else "Braucht dein Postfach, Einrichtung unter Geräte", Icons.print, onClick = { done(); if (b.sync.on) Mail.put(b, ask.tab) else b.screen = Screen.DEVICES })
+        } }
         is Ask.Send -> Question("An welches Gerät?", ask.title) { Column { b.sync.devices().forEach { d -> Row42(d.name, ago(d.at), osIcon(d.os), onClick = { done(); if (b.sync.send(d.id, ask.url, ask.title)) b.say("Geschickt an ${d.name}") }) } } }
         is Ask.Link -> {
             val tab = b.active

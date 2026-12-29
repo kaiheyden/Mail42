@@ -14,6 +14,6 @@ const { imapServer } = require('./imap-server');
     const u = new URL(q.url, 'http://x');
     if (u.pathname === '/senden') sync.send(sync.devices()[0]?.id, u.searchParams.get('u'), 'Geschickte Seite');
     if (u.pathname === '/leeren') store.clearHistory(0);
-    r.end(JSON.stringify({ port: srv.port, user: srv.user, pass: srv.pass, code: sync.status().code, state: sync.state, error: sync.error, devices: sync.devices(), history: store.history('').map((v) => [v.url, v.title]), got }));
+    r.end(JSON.stringify({ port: srv.port, user: srv.user, pass: srv.pass, code: sync.status().code, state: sync.state, error: sync.error, devices: sync.devices(), history: store.history('').map((v) => [v.url, v.title]), got, drafts: srv.box.get('Entw&APw-rfe').items.map((m) => m.raw.toString('latin1')) }));
   }).listen(10994, '127.0.0.1', () => console.log('bereit'));
 })();

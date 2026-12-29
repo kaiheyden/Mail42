@@ -85,6 +85,7 @@ sealed class Ask {
     class SavePassword(val origin: String, val username: String, val password: String, val update: Boolean) : Ask()
     class Bookmark(val mark: de.klug.browse42.Bookmark, val added: Boolean) : Ask()
     class Send(val url: String, val title: String) : Ask()
+    class Mailing(val tab: Tab, val title: String) : Ask()
     class Link(val url: String?, val image: String?) : Ask()
     fun cancel() { when (this) { is Permission -> answer(null); is Certificate -> handler.cancel(); is Login -> handler.cancel(); else -> {} } }
 }

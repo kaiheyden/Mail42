@@ -63,7 +63,11 @@ object Downloads {
     fun remove(b: Browser, d: DownloadItem) { if (d.state == DownloadItem.State.RUNNING) manager(b.app).remove(d.id); b.store.removeDownload(d.id); b.version++ }
 
     // ---------- Dateien, die eine Seite selbst erzeugt ----------
-    fun askBlob(w: WebView, url: String, name: String) = w.evaluateJavascript("(async()=>{try{const b=await(await fetch(${JSONObject.quote(url)})).blob();const r=new FileReader();r.onload=()=>b42bruecke.postMessage(JSON.stringify({t:'blob',name:${JSONObject.quote(name)},type:b.type,data:b.size>4e7?'':r.result.split(',')[1]||''}));r.readAsDataURL(b)}catch(e){b42bruecke.postMessage('{\"t\":\"blob\"}')}})()", null)
+    fun askBlob(tab: Tab, w: WebView, url: String, name: String) {
+        // Die Seite hat sich die Datei samt Namen beim Tippen gemerkt. Ohne Rückweg holen wir sie direkt.
+        if (runCatching { tab.reply!!.postMessage(JSONObject().put("blob", url).put("name", name).toString()) }.isSuccess) return
+        w.evaluateJavascript("(async()=>{try{const b=await(await fetch(${JSONObject.quote(url)})).blob();const r=new FileReader();r.onload=()=>b42bruecke.postMessage(JSON.stringify({t:'blob',name:${JSONObject.quote(name)},type:b.type,data:b.size>4e7?'':r.result.split(',')[1]||''}));r.readAsDataURL(b)}catch(e){b42bruecke.postMessage('{\"t\":\"blob\"}')}})()", null)
+    }
     fun blob(b: Browser, m: JSONObject) = save(b, m.optString("name"), m.optString("type")) { Base64.decode(m.optString("data"), Base64.DEFAULT) }
     private fun data(b: Browser, url: String) {
         val head = url.substring(5).substringBefore(','); val body = url.substringAfter(',', ""); val mime = head.substringBefore(';').ifEmpty { "text/plain" }

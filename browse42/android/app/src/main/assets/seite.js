@@ -38,9 +38,21 @@
   addEventListener('submit', (e) => capture(e.target), true);
   addEventListener('keydown', (e) => { if (e.key === 'Enter' && field(e.target)) capture(e.target.form || document); }, true);
   addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button, input[type=submit], [role=button], a'); if (b && inputs(document).some((i) => isPass(i) && i.value)) capture(b.closest('form') || document); }, true);
+  // Der Name aus „download“ kommt bei Android nicht an, und viele Seiten geben die Datei gleich nach dem Klick wieder frei.
+  const files = new Map();
+  const keep = (a) => {
+    if (!a || !a.hasAttribute('download') || !a.href.startsWith('blob:')) return;
+    const f = { name: a.download, data: fetch(a.href).then((r) => r.blob()) }; f.data.catch(() => {}); files.set(a.href, f); setTimeout(() => files.delete(a.href), 60000);
+  };
+  addEventListener('click', (e) => keep(e.composedPath().find((n) => n instanceof HTMLAnchorElement)), true);
+  for (const k of ['click', 'dispatchEvent']) { // auch Links, die gar nicht in der Seite hängen
+    const old = HTMLElement.prototype[k];
+    HTMLAnchorElement.prototype[k] = { [k](...x) { if (!this.isConnected && (k === 'click' || (x[0] && x[0].type === 'click'))) keep(this); return old.apply(this, x); } }[k];
+  }
   async function blob(url, name) {
     try {
-      const b = await (await fetch(url)).blob(); if (b.size > 40e6) return tell({ t: 'blob', error: 1 });
+      const f = files.get(url); if (f && f.name) name = f.name;
+      const b = await (f ? f.data : fetch(url).then((r) => r.blob())); if (b.size > 40e6) return tell({ t: 'blob', error: 1 });
       const r = new FileReader(); r.onload = () => tell({ t: 'blob', name, type: b.type, data: r.result.split(',')[1] || '' }); r.readAsDataURL(b);
     } catch (e) { tell({ t: 'blob', error: 1 }); }
   }

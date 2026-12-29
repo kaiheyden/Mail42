@@ -40,11 +40,11 @@ class SurfTest {
                 override fun dispatch(r: RecordedRequest): MockResponse { asked += r.path!!; return when (r.path!!.substringBefore('?')) {
                     "/eins" -> page("Seite eins", "<h1>Eins</h1><a id=l href=/zwei>Weiter</a> <a id=n target=_blank href=/zwei>Neu</a><p style='height:3000px'>Lang</p><p>Nadel</p>")
                     "/zwei" -> page("Seite zwei", "<h1>Zwei</h1><p id=ua></p><script>ua.textContent=navigator.userAgent;document.cookie='x=1'</script>")
-                    "/werbung" -> page("Werbung", "<h1>Werbung</h1><script src=/ads/doubleclick/ad.js></script><img src=/bild.png>")
+                    "/werbung" -> page("Werbung", "<h1>Werbung</h1><script src=/ads/cbr.js></script><img src=/bild.png>")
                     "/login" -> page("Anmelden", "<form action=/drin method=post><p><input id=u name=email autocomplete=username><p><input id=p type=password name=pass><p><button id=k>Anmelden</button></form>")
                     "/kekse", "/nurja" -> page("Kekse", "<h1>Text</h1><div id=hinweis role=dialog style='position:fixed;bottom:0;left:0;right:0;height:260px;background:#eee;z-index:99'><h2>Wir verwenden Cookies</h2><p>Wir und unsere Partner nutzen Cookies und ähnliche Techniken, um Inhalte zu personalisieren. Deine Einwilligung kannst du jederzeit widerrufen.</p>" + (if (r.path == "/kekse") listOf("Alle akzeptieren", "Alle ablehnen") else listOf("Alle akzeptieren", "Einstellungen")).joinToString("") { "<button onclick=\"document.title='$it';hinweis.remove()\">$it</button>" } + "</div>")
                     "/drin" -> page("Drin", "<h1>Willkommen</h1>")
-                    "/blob" -> page("Blob", "<a id=d download='bericht.txt'>Laden</a><script>d.href=URL.createObjectURL(new Blob(['Hallo Welt'],{type:'text/plain'}))</script>")
+                    "/blob" -> page("Blob", "<a id=d download='bericht.txt'>Laden</a><script>d.href=URL.createObjectURL(new Blob(['Hallo Welt'],{type:'text/plain'}));function frei(){const a=document.createElement('a');a.download='sofort.csv';a.href=URL.createObjectURL(new Blob(['1;2'],{type:'text/csv'}));a.click();URL.revokeObjectURL(a.href)}</script><p><button id=f onclick=frei()>Frei</button>")
                     "/ki/v1/models" -> MockResponse().setBody("""{"data":[{"id":"claude-opus-5-6"},{"id":"claude-haiku-5-5"}]}""")
                     "/ki/v1/messages" -> { questions += r.body.readUtf8(); val parts = "**Kurz gesagt:** Die Seite zeigt eine *Eins* und einen Link.\n\n- Der Link führt zur **Seite zwei**\n- Ganz unten steht das Wort `Nadel`\n\nMehr steht dort nicht. Keine Panik.".chunked(7)
                         MockResponse().setHeader("content-type", "text/event-stream").setBody((parts.map { org.json.JSONObject().put("type", "content_block_delta").put("delta", org.json.JSONObject().put("type", "text_delta").put("text", it)).toString() } + """{"type":"message_delta","delta":{"stop_reason":"end_turn"}}""" + """{"type":"message_stop"}""").joinToString("") { "data: $it\n\n" }).throttleBody(400, 60, TimeUnit.MILLISECONDS) }
@@ -93,8 +93,8 @@ class SurfTest {
         ui { b.load(url("/nurja")) }; waitFor("Kekse") { b.active!!.title == "Kekse" }; Thread.sleep(5000); assertEquals("Nie zustimmen", "Kekse", ui { b.active!!.title })
     }
     @Test fun werbungWirdBlockiert() {
-        open("/werbung", "Werbung"); waitFor("blockiert") { b.active!!.blocked > 0 }; assertFalse(asked.any { "doubleclick" in it }); assertTrue("Normales Bild muss laden", asked.any { "bild.png" in it })
-        ui { b.site = true }; shot("info"); ui { b.site = false; b.setShield(b.active!!, false) }; waitFor("Ausnahme wirkt") { asked.any { "doubleclick" in it } }
+        open("/werbung", "Werbung"); waitFor("blockiert") { b.active!!.blocked > 0 }; assertFalse(asked.any { "cbr.js" in it }); assertTrue("Normales Bild muss laden", asked.any { "bild.png" in it })
+        ui { b.site = true }; shot("info"); ui { b.site = false; b.setShield(b.active!!, false) }; waitFor("Ausnahme wirkt") { asked.any { "cbr.js" in it } }
     }
     @Test fun passwortMerkenUndEinsetzen() {
         open("/login", "Anmelden"); js("u.value='kai@example.com';p.value='geheim42'"); tap("k"); waitFor("Drin") { b.active!!.title == "Drin" }
@@ -108,7 +108,7 @@ class SurfTest {
         ui { b.newTab(isPrivate = true) }; open("/zwei", "Seite zwei"); assertTrue(js("document.cookie").contains("x=1")); assertTrue(ui { b.store.history().isEmpty() })
         ui { b.newTab(url("/eins"), false) }; waitFor("eins") { b.active!!.title == "Seite eins" }; assertEquals("Cookie darf nicht herüberkommen", "\"\"", js("document.cookie")); ui { b.closePrivate() }; assertTrue(ui { b.tabs.none { it.isPrivate } })
     }
-    @Test fun selbstErzeugteDatei() { open("/blob", "Blob"); tap("d"); waitFor("Datei") { b.store.downloads().any { it.name.startsWith("bericht") && it.name.endsWith(".txt") } }; ui { b.screen = Screen.DOWNLOADS }; shot("downloads"); ui { b.screen = Screen.WEB; b.store.downloads().forEach { b.store.removeDownload(it.id) } } }
+    @Test fun selbstErzeugteDatei() { open("/blob", "Blob"); tap("d"); waitFor("Datei") { b.store.downloads().any { it.name.startsWith("bericht") && it.name.endsWith(".txt") } }; tap("f"); waitFor("Datei, die gleich wieder freigegeben wird") { b.store.downloads().any { it.name.startsWith("sofort") && it.name.endsWith(".csv") } }; ui { b.screen = Screen.DOWNLOADS }; shot("downloads"); ui { b.screen = Screen.WEB; b.store.downloads().forEach { b.store.removeDownload(it.id) } } }
     @Test fun fehlerseiteUndLink() {
         ui { b.load("http://127.0.0.1:9/") }; waitFor("Fehler") { b.active!!.error != null }; shot("fehlerseite")
         app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url("/eins"))).setPackage(app.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); waitFor("Link aus anderer App") { b.active!!.title == "Seite eins" && b.active!!.external }

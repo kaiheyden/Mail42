@@ -64,6 +64,10 @@ class Tab(val isPrivate: Boolean, val opener: Tab? = null) {
     /** Adresse der Seite für den Werbeblocker, der in anderen Threads läuft. */
     @Volatile var pageUrl = ""
     @Volatile var shield = true
+    /** Die Zählung für die neue Seite läuft schon, bevor die Seite sich meldet. */
+    var counting = false
+    /** Rückweg zur geladenen Seite, für Dateien, die sie selbst erzeugt. */
+    var reply: JavaScriptReplyProxy? = null
     val loading get() = progress < 100
     val name get() = title.ifBlank { if (url.isEmpty()) "Neuer Tab" else Urls.pretty(url) }
     companion object { private var count = 0 }
@@ -344,10 +348,10 @@ class Browser(val app: Application) {
                 pending?.job?.cancel(); pending = Pending(tab, origin, user, password).also { p -> p.job = scope.launch { delay(2500); askSave(p) } }
             }
             "blob" -> Downloads.blob(this, m)
-            "bereit" -> if (settings.cookieBanner.value && Urls.site(origin) !in settings.adblockOff.value) scope.launch {
+            "bereit" -> { tab.reply = reply; if (settings.cookieBanner.value && Urls.site(origin) !in settings.adblockOff.value) scope.launch {
                 val url = tab.url; val w = tab.web; val code = withContext(Dispatchers.IO) { runCatching { kekse.page(url) }.getOrNull() } ?: return@launch
                 if (tab.web === w && tab.url == url) w?.evaluateJavascript(code, null)
-            }
+            } }
             "banner" -> tab.banner = if (m.optBoolean("hidden")) "ausgeblendet" else "abgelehnt"
         }
     }

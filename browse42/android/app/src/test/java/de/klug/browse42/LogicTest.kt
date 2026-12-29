@@ -60,6 +60,7 @@ class LogicTest {
         val page = "https://www.heise.de/"
         for (u in listOf("https://securepubads.g.doubleclick.net/tag/js/gpt.js", "https://www.google-analytics.com/analytics.js", "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")) assertTrue(u, f.blocks(u, page, AdFilter.typeOf(u, "*/*")))
         for (u in listOf("https://www.heise.de/assets/main.js", "https://fonts.gstatic.com/s/inter.woff2", "https://de.wikipedia.org/w/load.php?x=1", "https://accounts.google.com/gsi/client", "https://i.ytimg.com/vi/a/hq.jpg")) assertFalse(u, f.blocks(u, page, AdFilter.typeOf(u, "*/*")))
+        assertTrue(f.blocks("http://localhost:5000/ads/cbr.js", "http://localhost:5000/werbung", AdFilter.SCRIPT))
         val t1 = System.nanoTime(); repeat(2000) { f.blocks("https://www.heise.de/assets/akwa/v$it/js/main.min.js?id=abc$it", page, AdFilter.SCRIPT) }
         println("Regeln ${f.size}, laden $load ms, je Anfrage ${(System.nanoTime() - t1) / 2_000_000} µs, ohne Schlüsselwort ${f.javaClass}")
     }

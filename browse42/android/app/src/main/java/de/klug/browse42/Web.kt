@@ -105,7 +105,7 @@ object Web {
         w.webViewClient = Client(b, tab); w.webChromeClient = Chrome(b, tab)
         w.setFindListener { n, of, _ -> if (tab === b.active) b.found = (if (of == 0) 0 else n + 1) to of }
         w.setDownloadListener { url, agent, disposition, mime, _ ->
-            if (url.startsWith("blob:")) Downloads.askBlob(w, url, android.webkit.URLUtil.guessFileName(url, disposition, mime))
+            if (url.startsWith("blob:")) Downloads.askBlob(tab, w, url, android.webkit.URLUtil.guessFileName(url, disposition, mime))
             else Downloads.start(b, tab, url, agent, disposition, mime)
             // Ein Tab, der nur für den Download aufging, schließt sich wieder.
             if (tab.opener != null && !w.canGoBack() && w.url.isNullOrEmpty()) w.post { b.close(tab) }
@@ -132,7 +132,11 @@ object Web {
         private var failed: String? = null
 
         override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
-            if (r.isForMainFrame) return null
+            if (r.isForMainFrame) {
+                // Noch vor den Dateien der Seite: ab jetzt zählt und filtert der Werbeschutz für die neue Adresse.
+                val url = r.url.toString(); tab.pageUrl = url; tab.shield = b.shieldOn(url); main.post { tab.blocked = 0; tab.counting = true }
+                return null
+            }
             val f = b.filter ?: return null
             if (!tab.shield) return null
             val url = r.url.toString()
@@ -153,7 +157,7 @@ object Web {
         }
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (Urls.host(url) != Urls.host(tab.url)) tab.icon = null
-            tab.url = url; tab.pageUrl = url; tab.shield = b.shieldOn(url); tab.blocked = 0; tab.banner = ""; tab.progress = tab.progress.coerceIn(5, 95)
+            tab.url = url; tab.pageUrl = url; tab.shield = b.shieldOn(url); if (!tab.counting) tab.blocked = 0; tab.counting = false; tab.banner = ""; tab.progress = tab.progress.coerceIn(5, 95)
             if (failed != url) { tab.error = null; failed = null }
             if (b.offer?.tab === tab) b.offer = null
             if (tab.icon == null && !tab.isPrivate) b.loadIcon(tab)

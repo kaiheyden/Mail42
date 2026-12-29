@@ -25,6 +25,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'browse42', privileges: { standa
 // Ohne die Zusätze „Electron“ und „Browse42“ in der Kennung: Viele Seiten sperren sonst aus oder zeigen eine alte Fassung.
 app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|browse42|Browse42)\/\S+/g, '');
 
+const passkeys = require('./passkeys');
 const PERMISSIONS = { camera: 'die Kamera', microphone: 'das Mikrofon', 'camera+microphone': 'Kamera und Mikrofon', geolocation: 'deinen Standort', notifications: 'Mitteilungen', 'clipboard-read': 'die Zwischenablage', midi: 'MIDI-Geräte', midiSysex: 'MIDI-Geräte', 'idle-detection': 'deine Anwesenheit', 'storage-access': 'Cookies von anderen Seiten', 'window-management': 'deine Bildschirme' };
 const ALLOW = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock', 'mediaKeySystem', 'speaker-selection']);
 
@@ -49,6 +50,7 @@ class Browser {
     this.store.onVisit = (u, a) => this.sync.visit(u, a); this.store.onRemoved = (u, a) => this.sync.removed(u, a); this.store.onCleared = (s) => this.sync.cleared(s);
     this.thought = new Thought(this.store, safeStorage, { fetch: (u, o) => net.fetch(u instanceof URL ? u.href : u, { ...o, credentials: 'omit' }), urls: process.env.BROWSE42_TEST && process.env.BROWSE42_AI ? JSON.parse(process.env.BROWSE42_AI) : {} });
     this.adblock = new AdBlock({ file: path.join(dir, 'filter.bin'), isOn: (site) => this.store.get('adblock') && !this.store.get('adblockOff').includes(site), tabFor: (id) => this.tabsByWc.get(id) });
+    passkeys.setup();
     this.applyTheme();
     this.ipc();
     if (MAC) app.dock?.setIcon(nativeImage.createFromPath(path.join(UI, 'icon.png')));
@@ -81,6 +83,7 @@ class Browser {
       if (kind === 'media') return this.allowed(o, details?.mediaType === 'video' ? 'camera' : 'microphone', isPrivate);
       return this.allowed(o, kind, isPrivate);
     });
+    s.on('select-webauthn-account', (_e, d, cb) => passkeys.choose(d, this.current()?.win).then(cb, () => cb()));
     s.setPermissionRequestHandler((wc, kind, cb, details) => this.permission(wc, kind, details, isPrivate).then(cb, () => cb(false)));
     s.setDisplayMediaRequestHandler((req, cb) => this.shareScreen(req, cb), { useSystemPicker: true });
     return s;
@@ -177,10 +180,10 @@ class Browser {
   }
   saveSoon() { this.saveTimer ??= setTimeout(() => { this.saveTimer = null; this.saveSession(); }, 1500); }
   saveSession() {
+    clearTimeout(this.saveTimer); this.saveTimer = null; if (this.quitting) return;
     const open = this.windows.filter((w) => !w.isPrivate && !w.dead && w.allTabs().length);
     for (const w of open) w.lastSnap = this.snapshot(w);
     this.sync.tabsChanged();
-    if (this.quitting) return; // Stand vom Beginn des Beendens behalten
     // Das letzte Fenster, das gerade schließt, bleibt für den nächsten Start gemerkt.
     if (open.length) this.store.setRaw('session', open.filter((w) => !w.closing || open.length === 1).map((w) => w.lastSnap));
   }

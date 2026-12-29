@@ -153,8 +153,11 @@ $('menu').onclick = () => cmd('menu');
 $('site').onclick = () => (S.active?.web ? cmd('site-info') : focusAddress());
 $('star').onclick = () => cmd('bookmark');
 $('space').onclick = () => cmd('space-menu');
-$('split').onpointerdown = (e) => $('split').setPointerCapture(e.pointerId);
-$('split').onpointermove = (e) => { if (!$('split').hasPointerCapture(e.pointerId) || !S.split) return; const [l, r] = S.split; cmd('ratio', (e.clientX - l.x - 4) / (r.x + r.width - l.x - 8)); };
+// Windows nimmt der Leiste den Mauszeiger weg, sobald eine Seite den Fokus bekommt. Deshalb zählt die gedrückte Taste, nicht das Festhalten.
+let dragging = false;
+$('split').onpointerdown = (e) => { dragging = true; $('split').setPointerCapture(e.pointerId); };
+addEventListener('pointermove', (e) => { if (!dragging || !S.split) return; if (!(e.buttons & 1)) { dragging = false; return; } const [l, r] = S.split; cmd('ratio', (e.clientX - l.x - 4) / (r.x + r.width - l.x - 8)); });
+addEventListener('pointerup', () => { dragging = false; });
 $('split').ondblclick = () => cmd('ratio', 0.5);
 $('read').onclick = () => cmd('read');
 $('zoom').onclick = () => cmd('zoom-reset');

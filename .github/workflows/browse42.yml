@@ -39,8 +39,17 @@ jobs:
       - uses: actions/cache@v4
         with: { path: "${{ runner.temp }}/browse42-signing", key: browse42-mac-signing-v1 }
       - name: Signieren und verpacken
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_PROFILE: ${{ secrets.MAC_PROFILE }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
-          build/mac-sign.sh "$RUNNER_TEMP/browse42-signing" dist/mac-arm64/Browse42.app dist/mac/Browse42.app
+          # Mit Apple-Zugangsdaten: richtig signiert und von Apple geprüft. Ohne: eigenes, festes Zertifikat.
+          if [ -n "$MAC_CERT_P12" ] && [ -n "$APPLE_API_KEY" ]; then build/mac-apple.sh dist/mac-arm64/Browse42.app dist/mac/Browse42.app
+          else build/mac-sign.sh "$RUNNER_TEMP/browse42-signing" dist/mac-arm64/Browse42.app dist/mac/Browse42.app; fi
           for a in arm64 x64; do
             src=dist/mac; [ $a = arm64 ] && src=dist/mac-arm64
             stage="$RUNNER_TEMP/dmg-$a"; mkdir -p "$stage"; ditto "$src/Browse42.app" "$stage/Browse42.app"; ln -s /Applications "$stage/Programme"

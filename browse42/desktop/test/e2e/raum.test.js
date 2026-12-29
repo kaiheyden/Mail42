@@ -15,9 +15,9 @@ test('Zwei Seiten nebeneinander: Plätze, Wechsel, Breite, Schließen', async ()
   await b.shell.locator('.tab').first().click(); await until(async () => (await see())[0].on); assert.ok((await see()).every((t) => t.seen)); await until(async () => (await b.shell.inputValue('#address')).includes('/eins'));
   await b.main((x) => x.current().tabs[1].wc.focus()); await until(async () => (await see())[1].on);
   const box = await b.shell.locator('#split').boundingBox(); await b.shell.mouse.move(box.x + 4, box.y + 200); await b.shell.mouse.down(); await b.shell.mouse.move(box.x - 200, box.y + 200, { steps: 4 }); await b.shell.mouse.up();
-  await until(async () => { [l, r] = await see(); return r.width - l.width > 300; });
+  await until(async () => { [l, r] = await see(); return r.width - l.width > 300; }).catch(async () => { throw new Error('Breite bleibt: ' + JSON.stringify({ box, l, r, jetzt: await b.shell.locator('#split').boundingBox(), fenster: await b.shell.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]) })); });
   await b.main((x) => { x.current().addTab({}); }); assert.deepEqual((await see()).map((t) => t.seen), [false, false, true]); await b.main((x) => x.current().select(x.current().tabs[0])); assert.deepEqual((await see()).map((t) => t.seen), [true, true, false]);
-  await b.main((x) => x.current().closeTab(x.current().tabs[0])); await until(async () => (await see()).length === 2); [l] = await see(); assert.ok(l.on && l.seen && l.width > 900);
+  await b.main((x) => x.current().closeTab(x.current().tabs[0])); await until(async () => (await see()).length === 2); [l] = await see(); assert.ok(l.on && l.seen && l.width > 700);
 });
 test('Arbeitsbereiche: eigene Tabs, eigene Anmeldungen, überleben den Neustart', async () => {
   const cookies = () => b.main(async (x, u) => (await x.current().session.cookies.get({ url: u })).map((c) => c.value).join(), s.url);

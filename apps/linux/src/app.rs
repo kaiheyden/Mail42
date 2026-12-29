@@ -47,6 +47,8 @@ pub struct MailUi {
     pub search_entry: gtk::SearchEntry,
     pub reader: gtk::Box,
     pub status: gtk::Label,
+    pub filing_hint: gtk::Revealer,
+    pub filing_hint_label: gtk::Label,
 }
 
 thread_local! {
@@ -83,6 +85,10 @@ pub struct App {
     /// Wann zuletzt eine Mail in der Liste gewählt wurde (Pfeiltasten gedrückt halten).
     pub last_pick: Cell<Option<std::time::Instant>>,
     pub pick_gen: Cell<u64>,
+    /// Fenster „Anhänge ablegen“, solange offen.
+    pub filing: RefCell<Option<Rc<crate::filing::FilingUi>>>,
+    pub filing_running: Cell<bool>,
+    pub drive_waiting: Cell<bool>,
 }
 
 impl App {
@@ -152,6 +158,9 @@ impl App {
             bt_turns: RefCell::new(Vec::new()),
             last_pick: Cell::new(None),
             pick_gen: Cell::new(0),
+            filing: RefCell::new(None),
+            filing_running: Cell::new(false),
+            drive_waiting: Cell::new(false),
         });
 
         app.apply_theme();
@@ -202,6 +211,25 @@ impl App {
             "compose" => app.compose_new(),
             "settings" => app.open_settings(),
             "account" => app.add_account_dialog(),
+            // Bildschirmfotos: Ablage mit dem Demo-Postfach in einen Ordner unter /tmp.
+            "ablage" if launch.demo => {
+                let dir = std::env::temp_dir().join("Mail42-Ablage-Demo");
+                let _ = app.engine.set_filing(true, false, true, dir.to_string_lossy().to_string());
+                let now = glib::real_time() / 1_000_000;
+                let _ = app.engine.filing_scan_start(0, now + 60);
+                for _ in 0..50 {
+                    if app.engine.filing_scan_step(20).map(|s| s.finished).unwrap_or(true) {
+                        break;
+                    }
+                }
+                let _ = app.engine.filing_scan_apply();
+                for _ in 0..20 {
+                    if !app.engine.filing_step(10).more {
+                        break;
+                    }
+                }
+                app.open_filing();
+            }
             _ => {}
         }
 
@@ -342,6 +370,7 @@ impl App {
                 }
                 a.after_change();
                 a.notify_new();
+                a.run_filing();
             },
         );
     }

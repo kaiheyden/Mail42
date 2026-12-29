@@ -3089,6 +3089,61 @@ impl MailEngine {
         self.derived(message_id, DraftKind::Forward)
     }
 
+    /// Mehrere Mails auf einmal weiterleiten (Kai 21.12.2026): eine neue Mail, an der jede markierte Mail
+    /// als .eml-Datei hängt (wie Outlook und Thunderbird). Betreff „WG: <erster Betreff> (+N)“.
+    /// Die Dateien liegen im Datenordner unter „weiterleiten“ und werden beim nächsten Aufruf ersetzt.
+    pub fn forward_many(&self, message_ids: Vec<i64>) -> Result<Draft> {
+        if message_ids.is_empty() {
+            return Err(Mail42Error::InvalidInput("Keine Mail markiert.".into()));
+        }
+        if message_ids.len() == 1 {
+            return self.forward_draft(message_ids[0]);
+        }
+        let dir = self.data_dir.join("weiterleiten");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| Mail42Error::Storage(format!("{}: {e}", dir.display())))?;
+        let mut first: Option<crate::store::MsgRow> = None;
+        let mut attachments = Vec::new();
+        for (n, id) in message_ids.iter().enumerate() {
+            let (row, _account, raw) = self.loaded(*id)?;
+            let clean: String = row
+                .subject
+                .chars()
+                .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { ' ' })
+                .collect::<String>()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let base: String = if clean.is_empty() { "Mail".into() } else { clean.chars().take(60).collect() };
+            let name = format!("{base}.eml");
+            // Eigener Unterordner je Mail, damit gleiche Betreffe sich nicht überschreiben.
+            let sub = dir.join(n.to_string());
+            std::fs::create_dir_all(&sub).map_err(|e| Mail42Error::Storage(format!("{}: {e}", sub.display())))?;
+            let path = sub.join(&name);
+            std::fs::write(&path, &raw).map_err(|e| Mail42Error::Storage(format!("{}: {e}", path.display())))?;
+            attachments.push(DraftAttachment {
+                name,
+                path: path.to_string_lossy().into_owned(),
+                original_index: -1,
+                size_label: crate::format::size(raw.len() as u64),
+            });
+            if first.is_none() {
+                first = Some(row);
+            }
+        }
+        let first = first.expect("mindestens eine Mail");
+        let mut d = self.new_draft(first.account_id)?;
+        let rest = message_ids.len() - 1;
+        let subject = first.subject.trim();
+        d.subject = if subject.is_empty() {
+            format!("WG: {} Mails", message_ids.len())
+        } else {
+            format!("WG: {subject} (+{rest})")
+        };
+        d.attachments = attachments;
+        Ok(d)
+    }
+
     /// Adressen, die zur Eingabe passen (aus dem bisherigen Mailverkehr).
     pub fn suggest_contacts(&self, query: String) -> Vec<String> {
         let s = self.store();
@@ -5896,7 +5951,21 @@ impl MailEngine {
         }
         let email = row.from_email.trim().to_lowercase();
         if email.is_empty() || crate::contacts::by_email(&s, &email)?.is_some() {
-            return Ok(None);
+            // Kai 28.12.2026: Der Absender ist bekannt (z. B. ein Kollege leitet eine Anfrage weiter). Dann die
+            // erste fremde, noch unbekannte Person aus dem Text anbieten, mit Name und Nummer daneben.
+            let own_addrs = s.own_addresses()?;
+            let known = |m: &str| -> bool {
+                m == email || own_addrs.contains(m) || crate::contacts::by_email(&s, m).ok().flatten().is_some()
+            };
+            let Some(contact) = third_party_contact(text, &known) else {
+                return Ok(None);
+            };
+            return Ok(Some(ContactHint {
+                summary: contact_summary(&contact),
+                vcard: crate::contacts::vcard_of(&contact),
+                contact,
+                saved_id: 0,
+            }));
         }
         let own = crate::order::request(text);
         let name = row.from_name.trim();
@@ -7114,6 +7183,24 @@ pub(crate) mod tests {
         let (row, _, _) = e.loaded(id).expect("die Lese-Leitung kennt die neue Mail nicht");
         assert_eq!(row.subject, "Frisch");
         assert!(e.messages("all-inboxes".into(), None).unwrap().iter().any(|m| m.id == id));
+    }
+
+    #[test]
+    fn forward_many_attaches_each_mail_as_eml() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        let ids: Vec<i64> = rows.iter().take(3).map(|r| r.id).collect();
+        let d = e.forward_many(ids.clone()).unwrap();
+        assert_eq!(d.attachments.len(), 3);
+        assert!(d.subject.starts_with("WG: ") && d.subject.ends_with("(+2)"), "{}", d.subject);
+        for a in &d.attachments {
+            assert!(a.name.ends_with(".eml"));
+            assert!(std::fs::metadata(&a.path).unwrap().len() > 0);
+        }
+        let mut send = d.clone();
+        send.to = "x@example.com".into();
+        e.send(send).unwrap();
     }
 
     /// Kai 14.12.2026: Bekommt die weitergeleitete Mail vor dem Senden eine neue Nummer (Abgleich),
@@ -9176,5 +9263,86 @@ mod speed_probe {
 
         // Abmelden löscht die Anmeldung vom Gerät.
         assert!(!e.mcp_sign_out().signed_in);
+    }
+}
+
+/// Kai 28.12.2026: Eine Person, die im Text steht (weitergeleitete Anfrage, Kontaktformular), als Kontakt:
+/// Adresse, der Name davor („Heidrun Muster (Tel. …, a@b.de)“ oder „Von: Heidrun Muster“) und die Nummer.
+pub(crate) fn third_party_contact(text: &str, known: &dyn Fn(&str) -> bool) -> Option<Contact> {
+    let paragraphs: Vec<String> = text
+        .split("\n\n")
+        .map(|p| p.lines().map(|l| l.trim_start_matches('>').trim()).collect::<Vec<_>>().join(" "))
+        .collect();
+    for para in &paragraphs {
+        let mail: Option<String> = para
+            .split(|c: char| c.is_whitespace() || ",;()<>[]\"'".contains(c))
+            .map(|w| w.trim_matches(|c: char| c == '.' || c == ':').to_lowercase())
+            .find(|w| {
+                let Some((user, host)) = w.split_once('@') else { return false };
+                !user.is_empty() && host.contains('.') && !host.starts_with('.') && !known(w)
+            });
+        let Some(mail) = mail else { continue };
+        // Name: der Anfang des Absatzes vor „(“ oder vor der Adresse, wenn das wie ein Name aussieht.
+        let looks_like_name = |t: &str| {
+            let words: Vec<&str> = t.split_whitespace().collect();
+            (2..=4).contains(&words.len())
+                && words.iter().all(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().all(|c| c.is_alphabetic() || c == '-' || c == '.'))
+        };
+        let lower = para.to_lowercase();
+        let at = lower.find(&mail).unwrap_or(0);
+        let head = para[..para.char_indices().map(|(i, _)| i).find(|i| *i >= at).unwrap_or(0)].to_string();
+        let mut name = head.split('(').next().unwrap_or("").trim().trim_end_matches([',', ':', '-']).trim().to_string();
+        if !looks_like_name(&name) {
+            name.clear();
+        }
+        if name.is_empty() {
+            for p in &paragraphs {
+                for part in p.split("Von:").skip(1) {
+                    let cand = part.split([',', '<', '(']).next().unwrap_or("").trim();
+                    if looks_like_name(cand) && !cand.contains('@') {
+                        name = cand.to_string();
+                        break;
+                    }
+                }
+                if !name.is_empty() {
+                    break;
+                }
+            }
+        }
+        let phone = crate::order::phone(&para.replace(", ", "\n").replace("(", "\n"));
+        return Some(Contact {
+            id: 0,
+            book_id: 0,
+            name,
+            first_name: String::new(),
+            last_name: String::new(),
+            company: String::new(),
+            emails: vec![mail],
+            phones: if phone.is_empty() { vec![] } else { vec![phone] },
+            address: String::new(),
+            notes: String::new(),
+            initials: String::new(),
+            avatar_color: String::new(),
+            subtitle: String::new(),
+            section: String::new(),
+            book_name: String::new(),
+        });
+    }
+    None
+}
+
+#[cfg(test)]
+mod third_party_tests {
+    use super::third_party_contact;
+
+    #[test]
+    fn a_forwarded_request_offers_the_customer_as_contact() {
+        let text = "Hallo Kai,\n\nErika Beispiel (Rechtsanwältin, Tel. 069/123456,\nerika@example.org) hat am 22.12. über das Kontaktformular angefragt.\n\n> Von: Erika Beispiel, 22.12.2026, 20:16\n> Bitte rufen Sie mich zurück\n\nAndreas Kollege";
+        let c = third_party_contact(text, &|m| m == "kollege@example.com").unwrap();
+        assert_eq!(c.name, "Erika Beispiel");
+        assert_eq!(c.emails, vec!["erika@example.org".to_string()]);
+        assert_eq!(c.phones, vec!["069/123456".to_string()]);
+        assert!(third_party_contact("Hallo, bitte zurückrufen.", &|_| false).is_none());
+        assert!(third_party_contact("Schreib an erika@example.org", &|m| m == "erika@example.org").is_none());
     }
 }

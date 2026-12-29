@@ -62,7 +62,7 @@ class Mail42App : Application() {
             scheduleBriefing(context)
         }
 
-        /** Big Thought als Morgenbriefing: jeden Morgen gegen 7:30 Uhr eine kurze Meldung, was heute ansteht. */
+        /** Deep Thought als Morgenbriefing: jeden Morgen gegen 7:30 Uhr eine kurze Meldung, was heute ansteht. */
         fun scheduleBriefing(context: Context) {
             val now = java.time.ZonedDateTime.now()
             var next = now.withHour(7).withMinute(30).withSecond(0).withNano(0)
@@ -102,7 +102,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 
-    /** Hat Big Thought einen neuen Vorschlag, meldet er ihn einmal (pro Vorschlag nur ein Mal). */
+    /** Hat Deep Thought einen neuen Vorschlag, meldet er ihn einmal (pro Vorschlag nur ein Mal). */
     private fun notifySuggestion(ctx: Context, engine: de.klug.mail42.core.MailEngine) {
         val all = runCatching { engine.bigThoughtSuggestions(3u) }.getOrDefault(emptyList())
         val told = runCatching { engine.uiState("bt_notified") }.getOrDefault("").lines().filter { it.isNotBlank() }
@@ -119,7 +119,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         )
         val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Big Thought: ${fresh.title}")
+            .setContentTitle("Deep Thought: ${fresh.title}")
             .setContentText(fresh.detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(fresh.detail))
             .setContentIntent(open)
@@ -134,7 +134,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
 }
 
-/** Das Morgenbriefing von Big Thought als Meldung, mit „Vorlesen“. Abschaltbar in den Einstellungen. */
+/** Das Morgenbriefing von Deep Thought als Meldung, mit „Vorlesen“. Abschaltbar in den Einstellungen. */
 class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
@@ -157,7 +157,7 @@ class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWork
             )
             val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle("Big Thought · Dein Morgen")
+                .setContentTitle("Deep Thought · Dein Morgen")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(intent(20, false))

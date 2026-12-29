@@ -53,6 +53,14 @@ shot liste-dunkel --es view list --es theme dark
 shot auswahl --es view selection --es theme light
 shot reiter --es view reiter --es theme light
 shot offline --es view offline --es theme light
+# Rollen messen (Kai 19.12.: „ruckelig?“): Liste öffnen, Zähler zurücksetzen, mehrmals wischen, Bildzeiten ausgeben.
+WAIT=20 shot rollen-start --es view rollen --es theme light
+timeout 15 adb shell dumpsys gfxinfo de.klug.mail42 reset >/dev/null
+for i in 1 2 3 4 5 6; do timeout 10 adb shell input swipe 540 1900 540 600 250; sleep 0.6; done
+for i in 1 2 3; do timeout 10 adb shell input swipe 540 600 540 1900 250; sleep 0.6; done
+echo "M42ROLLEN-BEGIN"
+timeout 20 adb shell dumpsys gfxinfo de.klug.mail42 | grep -E "Total frames|Janky frames|percentile|Number (Missed|Slow|Frame deadline)" | head -20
+echo "M42ROLLEN-END"
 shot striche-kraeftig --es view striche --es theme light
 shot striche-kraeftig-dunkel --es view striche --es theme dark
 # Meldung neuer Mails mit „Löschen“ und „Antworten“: Erlaubnis geben, Meldung auslösen, Leiste aufziehen.

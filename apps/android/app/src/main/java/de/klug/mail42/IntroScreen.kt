@@ -12,6 +12,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -330,28 +334,33 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit, onPanik: () -> Unit = {
         var picked by remember { mutableStateOf(false) }
         val pickGone by androidx.compose.animation.core.animateFloatAsState(if (picked) 0f else 1f, tween(450), label = "wahl")
         val modeAppear = phase(t, 6.0f, 0.7f, false) * pickGone
+        // Kai 21.12.2026: keine Kreise mehr, nur die Worte, die leicht pulsieren (atmen).
+        val breath = rememberInfiniteTransition(label = "wahl-atmen")
+        val pulse by breath.animateFloat(
+            0f, 1f,
+            infiniteRepeatable(tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "puls",
+        )
+        val glow = if (Motion.off) 0.5f else pulse
         if (modeAppear > 0.01f) Row(
-            Modifier.fillMaxWidth().offset(y = (buttonY + 58).dp).alpha(modeAppear).padding(horizontal = 20.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().offset(y = (buttonY + 62).dp).alpha(modeAppear),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
         ) {
             @Composable
-            fun Mode(title: String, line: String, on: Boolean, modifier: Modifier, click: () -> Unit) {
-                androidx.compose.foundation.layout.Column(
-                    modifier.clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = if (on) 0.07f else 0.025f))
-                        .border(0.8.dp, if (on) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            fun Mode(title: String, on: Boolean, click: () -> Unit) {
+                val base = if (on) 0.62f else 0.38f
+                Box(
+                    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                         .clickable(enabled = !picked && !closing) { click() }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(title.uppercase(), color = Color.White.copy(alpha = if (on) 0.95f else 0.7f), fontFamily = Fonts.grotesk,
-                        fontSize = 11.sp, letterSpacing = 1.6.sp, maxLines = 1)
-                    Text(line, color = dim, fontFamily = Fonts.ui, fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 3.dp))
+                    Text(title, color = Color.White.copy(alpha = base + 0.3f * glow), fontFamily = Fonts.ui,
+                        fontSize = 13.sp, letterSpacing = 1.2.sp, maxLines = 1)
                 }
             }
-            Mode("Panikmodus", "Für Anhalter", playful, Modifier.weight(1f)) { picked = true; onPanik() }
-            Mode("Performance-Modus", "Schlicht und schnell", !playful, Modifier.weight(1f)) {
+            Mode("Normal", playful) { picked = true; onPanik() }
+            Mode("Performance", !playful) {
                 if (!ready) return@Mode
                 picked = true; closing = true; onPerformance()
             }

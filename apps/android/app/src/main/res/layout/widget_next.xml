@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kleines Widget „Nächster Termin“, Stil A (Kai 20.12.2026). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_glass_day" android:clipToOutline="true"
+    android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="16dp" android:paddingBottom="16dp">
+    <TextView android:id="@+id/when" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TERMIN" android:textColor="#9EFFFFFF" android:textSize="11sp" android:letterSpacing="0.28" android:fontFamily="sans-serif-medium" android:maxLines="1" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <TextView android:id="@+id/next_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Keine Termine" android:textColor="#FFF6F6F4" android:textSize="20sp" android:fontFamily="sans-serif-medium"
+        android:maxLines="3" android:ellipsize="end" android:lineSpacingMultiplier="1.05" />
+    <TextView android:id="@+id/next_soon" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#FFFFB25C" android:textSize="13.5sp" android:layout_marginTop="6dp" />
+</LinearLayout>

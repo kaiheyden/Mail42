@@ -20,6 +20,7 @@ use rusqlite::params;
 use sha2::{Digest, Sha256};
 
 use crate::drive;
+use crate::davstore;
 use crate::engine::MailEngine;
 use crate::error::{Mail42Error, Result};
 use crate::model::MessageRow;
@@ -34,6 +35,8 @@ pub(crate) const DEFAULT_CATEGORIES: [&str; 5] =
 const ON: &str = "filing.on";
 const DRIVE_ON: &str = "filing.drive";
 const LOCAL_ON: &str = "filing.local";
+/// Eigene Cloud über WebDAV (Nextcloud, HiDrive …), Kai 28.12.2026.
+const DAV_ON: &str = "filing.dav";
 const LOCAL_PATH: &str = "filing.local_path";
 const CATEGORIES: &str = "filing.categories";
 /// Ab diesem Zeitpunkt (Unix-Sekunden) legt Mail42 neue Mails von selbst ab. Ältere nur über „Alte Anhänge ablegen“.
@@ -42,6 +45,8 @@ const SINCE: &str = "filing.since";
 const SCAN: &str = "filing.scan";
 /// Letztes Problem beim Ablegen (z. B. Drive abgemeldet), leer wenn alles gut ist.
 const PROBLEM: &str = "filing.problem";
+/// Bereich je Konto: `filing.area.<Konto-Id>`.
+const AREA: &str = "filing.area.";
 
 // ---------- Was die Oberflächen sehen ----------
 
@@ -59,6 +64,11 @@ pub struct FilingSetup {
     pub local_by_app: bool,
     /// Hauptordner, die es gibt bzw. die freigegeben sind.
     pub categories: Vec<String>,
+    /// Eigene Cloud über WebDAV (Nextcloud, ownCloud, Strato HiDrive).
+    pub dav_on: bool,
+    pub dav_connected: bool,
+    pub dav_url: String,
+    pub dav_user: String,
     /// Entscheidet die KI mit (sonst Stichwörter).
     pub ai_ready: bool,
 }
@@ -147,6 +157,15 @@ pub struct FilingStep {
     pub problem: String,
 }
 
+/// Ein Konto und der Ordner, in den seine Anhänge kommen (leer = direkt unter „Mail42“).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FilingArea {
+    pub account_id: i64,
+    pub account_name: String,
+    pub email: String,
+    pub area: String,
+}
+
 /// Für Android: Dateien in den freigegebenen Ordner schreiben bzw. dort löschen.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FilingLocalJob {
@@ -194,6 +213,45 @@ CREATE TABLE IF NOT EXISTS filing_seen (message_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS filing_learned (sender TEXT PRIMARY KEY, folder TEXT NOT NULL, by_hand INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS drive_folders (path TEXT PRIMARY KEY, id TEXT NOT NULL);
 ";
+
+/// Der Ordner eines Kontos unter „Mail42“: eigener Wert, sonst der Name des Kontos in Mail42.
+pub(crate) fn area_of(s: &Store, account_id: i64) -> String {
+    if let Some(a) = s.setting(&format!("{AREA}{account_id}")).filter(|a| !a.trim().is_empty()) {
+        return a;
+    }
+    let (label, name, email): (String, String, String) = s
+        .conn
+        .query_row("SELECT label, name, email FROM accounts WHERE id=?1", [account_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap_or_default();
+    let pick = [label, name, email].into_iter().map(|t| t.trim().to_string()).find(|t| !t.is_empty()).unwrap_or_default();
+    pick.replace(['/', '\\'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(crate) fn place_in(s: &Store, message_id: i64, folder: &str) -> String {
+    let account: Option<i64> = s
+        .conn
+        .query_row("SELECT f.account_id FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.id=?1", [message_id], |r| r.get(0))
+        .ok();
+    // Kai 28.12.2026: automatisch ein Ordner je Konto, benannt wie das Konto in Mail42.
+    let area = account.map(|a| area_of(s, a)).unwrap_or_default();
+    if area.trim().is_empty() {
+        folder.to_string()
+    } else if folder.is_empty() {
+        area
+    } else {
+        format!("{area}/{folder}")
+    }
+}
+
+/// Wo eine Datei in der eigenen Cloud liegt (Tabelle kam nach Stufe 13 dazu, daher hier angelegt).
+fn dav_table(s: &Store) {
+    let _ = s.conn.execute("CREATE TABLE IF NOT EXISTS filing_dav (id INTEGER PRIMARY KEY, url TEXT NOT NULL)", []);
+}
+
+fn dav_url(s: &Store, id: i64) -> String {
+    dav_table(s);
+    s.conn.query_row("SELECT url FROM filing_dav WHERE id=?1", [id], |r| r.get(0)).unwrap_or_default()
+}
 
 fn on(s: &Store, key: &str) -> bool {
     s.setting(key).as_deref() == Some("1")
@@ -635,7 +693,7 @@ impl MailEngine {
     }
 
     /// Ein Eintrag aus der Warteschlange: hochladen bzw. speichern.
-    fn store_one(&self, id: i64, drive: Option<&drive::Drive>) -> Result<()> {
+    fn store_one(&self, id: i64, drive: Option<&drive::Drive>, dav: Option<&davstore::Dav>) -> Result<()> {
         let (message_id, index, name, mime_type, folder, drive_id, local_state) = {
             let s = self.store();
             s.conn.query_row(
@@ -647,6 +705,7 @@ impl MailEngine {
         let (_row, _account, raw) = self.loaded_pub(message_id)?;
         let (_, data) = mime::attachment(&raw, index as usize)
             .ok_or_else(|| Mail42Error::NotFound("Anhang nicht mehr in der Mail".into()))?;
+        let folder = self.area_place(message_id, &folder);
         if let Some(d) = drive {
             if drive_id.is_empty() {
                 let parent = drive::folder_id(d, &self.store, &folder)?;
@@ -663,6 +722,12 @@ impl MailEngine {
                     "UPDATE filing SET drive_id=?2, drive_state='done' WHERE id=?1",
                     params![id, new_id],
                 )?;
+            }
+        }
+        if let Some(c) = dav {
+            if dav_url(&self.store(), id).is_empty() {
+                let url = c.upload(&folder, &name, &mime_type, &data)?;
+                self.store().conn.execute("INSERT OR REPLACE INTO filing_dav(id, url) VALUES(?1, ?2)", params![id, url])?;
             }
         }
         let (local_on, base) = {
@@ -695,6 +760,8 @@ impl MailEngine {
     fn item(&self, s: &Store, id: i64) -> Result<FiledItem> {
         let drive_on = on(s, DRIVE_ON) && drive::connected(s);
         let local_on = on(s, LOCAL_ON);
+        let cloud = dav_url(s, id);
+        let dav_on = on(s, DAV_ON) && davstore::connected(s);
         let now = Local::now();
         s.conn
             .query_row(
@@ -705,13 +772,16 @@ impl MailEngine {
                     let drive_id: String = r.get(6)?;
                     let local: String = r.get(7)?;
                     let local_state: String = r.get(12)?;
-                    let crumbs = folder.replace('/', " › ");
+                    let crumbs = place_in(s, r.get::<_, i64>(1)?, &folder).replace('/', " › ");
                     let mut places = vec![];
                     if !drive_id.is_empty() || (drive_on && !local_on) {
                         places.push(format!("Drive › {}", crumbs));
                     }
                     if !local.is_empty() || local_state == "done" || (local_on && drive_id.is_empty()) {
                         places.push(format!("Ordner › {}", crumbs));
+                    }
+                    if !cloud.is_empty() || (dav_on && places.is_empty()) {
+                        places.push(format!("Cloud › {}", crumbs));
                     }
                     if places.is_empty() {
                         places.push(crumbs);
@@ -831,6 +901,10 @@ impl MailEngine {
             local_path,
             categories: categories(&s),
             ai_ready,
+            dav_on: on(&s, DAV_ON),
+            dav_connected: davstore::connected(&s),
+            dav_url: s.setting(davstore::URL_SETTING).unwrap_or_default(),
+            dav_user: s.setting(davstore::USER_SETTING).unwrap_or_default(),
         }
     }
 
@@ -854,6 +928,39 @@ impl MailEngine {
             }
         }
         self.set_problem("");
+        Ok(self.filing_setup())
+    }
+
+    /// Eigene Cloud (WebDAV) verbinden: prüft Adresse, Benutzer und Passwort und legt „Mail42“ an.
+    pub fn filing_dav_connect(&self, url: String, user: String, password: String) -> Result<FilingSetup> {
+        let address = davstore::normalize(&url, &user);
+        let dav = davstore::Dav::new(&address, &user, &password)?;
+        dav.check()?;
+        {
+            let s = self.store();
+            crate::secrets::set_password(&s, davstore::SECRET_ID, &password)?;
+            s.set_setting(davstore::URL_SETTING, &address)?;
+            s.set_setting(davstore::USER_SETTING, user.trim())?;
+            s.set_setting(DAV_ON, "1")?;
+            dav_table(&s);
+        }
+        self.set_problem("");
+        Ok(self.filing_setup())
+    }
+
+    pub fn filing_dav_disconnect(&self) -> FilingSetup {
+        {
+            let s = self.store();
+            crate::secrets::delete_password(&s, davstore::SECRET_ID);
+            let _ = s.delete_setting(davstore::URL_SETTING);
+            let _ = s.delete_setting(davstore::USER_SETTING);
+            let _ = s.set_setting(DAV_ON, "0");
+        }
+        self.filing_setup()
+    }
+
+    pub fn set_filing_dav(&self, on: bool) -> Result<FilingSetup> {
+        self.store().set_setting(DAV_ON, if on { "1" } else { "0" })?;
         Ok(self.filing_setup())
     }
 
@@ -962,7 +1069,11 @@ impl MailEngine {
         }
         let local_ok = local_on && !local_path.trim().is_empty();
         let use_drive = drive_on && drive_ok;
-        if !use_drive && !local_ok {
+        let use_dav = {
+            let s = self.store();
+            on(&s, DAV_ON) && davstore::connected(&s)
+        };
+        if !use_drive && !local_ok && !use_dav {
             step.problem = if drive_on && !drive_ok {
                 "Google Drive verbinden".into()
             } else {
@@ -993,7 +1104,8 @@ impl MailEngine {
         if queue.len() as u32 > limit {
             step.more = true;
         }
-        let drive = if use_drive && !queue.is_empty() {
+        let queue_empty = queue.is_empty();
+        let drive = if use_drive && !queue_empty {
             match drive::Drive::open(&self.store, &self.scope()) {
                 Ok(d) => Some(d),
                 Err(e) => {
@@ -1010,9 +1122,40 @@ impl MailEngine {
         } else {
             None
         };
+        let dav = if use_dav && !queue_empty {
+            match davstore::Dav::open(&self.store) {
+                Ok(d) => Some(d),
+                Err(e) => {
+                    step.problem = e.to_string();
+                    self.set_problem(&step.problem);
+                    return step;
+                }
+            }
+        } else {
+            None
+        };
+        let mut drive = drive;
+        let mut renewed = false;
         for id in queue.into_iter().take(limit as usize) {
-            match self.store_one(id, drive.as_ref()) {
-                Ok(()) => step.filed += 1,
+            let mut result = self.store_one(id, drive.as_ref(), dav.as_ref());
+            // Kai 28.12.2026: Lehnt Drive ab, erst mit frischem Schlüssel noch einmal versuchen. Nur wenn auch
+            // das scheitert, ist die Anmeldung wirklich weg und Mail42 bittet ums neu Verbinden.
+            if matches!(result, Err(Mail42Error::Authentication(_))) && drive.is_some() && !renewed {
+                renewed = true;
+                drive::forget(&self.scope());
+                if let Ok(fresh) = drive::Drive::open(&self.store, &self.scope()) {
+                    drive = Some(fresh);
+                    result = self.store_one(id, drive.as_ref(), dav.as_ref());
+                }
+            }
+            match result {
+                Ok(()) => {
+                    // Kai 28.12.2026: Klappt das Ablegen wieder, verschwindet ein alter Hinweis sofort.
+                    if step.filed == 0 {
+                        self.set_problem("");
+                    }
+                    step.filed += 1
+                }
                 Err(Mail42Error::Connection(e)) => {
                     // Ohne Netz: später noch einmal, nichts geht verloren.
                     step.problem = e;
@@ -1132,6 +1275,7 @@ impl MailEngine {
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?, r.get::<_, String>(6)?)),
             )?
         };
+        let message_id: i64 = self.store().conn.query_row("SELECT message_id FROM filing WHERE id=?1", [id], |r| r.get(0))?;
         let folder = {
             let s = self.store();
             let cats = categories(&s);
@@ -1145,13 +1289,18 @@ impl MailEngine {
         if folder != old_folder && state == "done" {
             if !drive_id.is_empty() {
                 let d = drive::Drive::open(&self.store, &self.scope())?;
-                let parent = drive::folder_id(&d, &self.store, &folder)?;
+                let parent = drive::folder_id(&d, &self.store, &self.area_place(message_id, &folder))?;
                 d.move_file(&drive_id, &parent)?;
+            }
+            let cloud = dav_url(&self.store(), id);
+            if !cloud.is_empty() {
+                let new = davstore::Dav::open(&self.store)?.move_to(&cloud, &self.area_place(message_id, &folder))?;
+                self.store().conn.execute("UPDATE filing_dav SET url=?2 WHERE id=?1", params![id, new])?;
             }
             let base = self.store().setting(LOCAL_PATH).unwrap_or_default();
             if !local_path.is_empty() && !base.starts_with("content://") {
                 let data = std::fs::read(&local_path).map_err(|e| Mail42Error::Storage(e.to_string()))?;
-                let new = write_local(Path::new(&base), &folder, &name, &data)?;
+                let new = write_local(Path::new(&base), &self.area_place(message_id, &folder), &name, &data)?;
                 if new != Path::new(&local_path) {
                     let _ = std::fs::remove_file(&local_path);
                 }
@@ -1159,7 +1308,7 @@ impl MailEngine {
             } else if base.starts_with("content://") {
                 self.store().conn.execute(
                     "UPDATE filing SET local_state='todo', local_old=?2 WHERE id=?1",
-                    params![id, format!("{old_folder}\n{name}")],
+                    params![id, format!("{}\n{name}", self.area_place(message_id, &old_folder))],
                 )?;
             }
         }
@@ -1193,9 +1342,16 @@ impl MailEngine {
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)),
             )?
         };
+        let message_id: i64 = self.store().conn.query_row("SELECT message_id FROM filing WHERE id=?1", [id], |r| r.get(0))?;
+        let folder = self.area_place(message_id, &folder);
         if !drive_id.is_empty() {
             let d = drive::Drive::open(&self.store, &self.scope())?;
             d.trash(&drive_id)?;
+        }
+        let cloud = dav_url(&self.store(), id);
+        if !cloud.is_empty() {
+            davstore::Dav::open(&self.store)?.delete(&cloud)?;
+            self.store().conn.execute("DELETE FROM filing_dav WHERE id=?1", [id])?;
         }
         let base = self.store().setting(LOCAL_PATH).unwrap_or_default();
         let s = self.store();
@@ -1314,6 +1470,41 @@ impl MailEngine {
     // ----- Android: freigegebener Ordner -----
 
     /// Was die App in den freigegebenen Ordner schreiben oder dort löschen soll.
+    /// Kai 28.12.2026: Ablage getrennt nach Konten. Jedes Konto kann einen Bereich haben (z. B. „Klug“, „Privat“),
+    /// dann liegt alles unter „Mail42 › Bereich › …“. Leer = wie bisher direkt unter „Mail42“.
+    pub fn filing_areas(&self) -> Vec<FilingArea> {
+        let s = self.store();
+        s.accounts()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| FilingArea {
+                area: area_of(&s, a.id),
+                account_name: if a.label.trim().is_empty() { a.email.clone() } else { a.label.clone() },
+                email: a.email,
+                account_id: a.id,
+            })
+            .collect()
+    }
+
+    pub fn set_filing_area(&self, account_id: i64, area: String) -> Result<Vec<FilingArea>> {
+        let clean: String = area.trim().replace(['/', '\\'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
+        {
+            let s = self.store();
+            if clean.is_empty() {
+                s.delete_setting(&format!("{AREA}{account_id}"))?;
+            } else {
+                s.set_setting(&format!("{AREA}{account_id}"), &clean)?;
+            }
+        }
+        Ok(self.filing_areas())
+    }
+
+    /// Wo eine Datei dieser Mail wirklich liegt: Bereich des Kontos davor.
+    fn area_place(&self, message_id: i64, folder: &str) -> String {
+        let s = self.store();
+        place_in(&s, message_id, folder)
+    }
+
     pub fn filing_local_jobs(&self, limit: u32) -> Vec<FilingLocalJob> {
         let rows: Vec<(i64, i64, i64, String, String, String, String)> = {
             let s = self.store();
@@ -1331,6 +1522,7 @@ impl MailEngine {
             }
             let Ok((_, _, raw)) = self.loaded_pub(message_id) else { continue };
             let Some((_, data)) = mime::attachment(&raw, index as usize) else { continue };
+            let folder = self.area_place(message_id, &folder);
             jobs.push(FilingLocalJob { id, op: "write".into(), folder, name, old_folder, old_name, data });
         }
         jobs
@@ -1562,9 +1754,9 @@ mod tests {
         assert_eq!(tel.folder, "Rechnungen/Telekom");
         assert_eq!(tel.state, "done");
         assert!(tel.name.ends_with("Telekom RE 4711.pdf"), "{}", tel.name);
-        assert!(tel.place.contains("Drive › Rechnungen › Telekom"), "{}", tel.place);
+        assert!(tel.place.contains("Drive › Klug › Rechnungen › Telekom"), "{}", tel.place);
         assert!(tel.drive_link.starts_with("https://drive.google.com/file/d/"));
-        assert!(local.join("Rechnungen/Telekom").join(&tel.name).exists());
+        assert!(local.join("Klug/Rechnungen/Telekom").join(&tel.name).exists());
         assert_eq!(e.filing_for_message(ids[1])[0].state, "done", "Doppelte zeigt auf die erste Ablage");
         assert_eq!(drive.lock().unwrap().uploads, 3, "Telekom, Werkstatt, Foto: die Doppelte nicht");
         {
@@ -1616,8 +1808,8 @@ mod tests {
         assert_eq!(auftrag.folder, OTHER);
         let moved = e.filing_move(auftrag.id, "Auto/Werkstatt Müller".into()).unwrap();
         assert_eq!(moved.reason, WHY_HAND);
-        assert!(local.join("Auto/Werkstatt Müller").join(&moved.name).exists());
-        assert!(!local.join(OTHER).join(&moved.name).exists());
+        assert!(local.join("Klug/Auto/Werkstatt Müller").join(&moved.name).exists());
+        assert!(!local.join("Klug").join(OTHER).join(&moved.name).exists());
         {
             let d = drive.lock().unwrap();
             let id = moved.drive_link.rsplit("/d/").next().unwrap().trim_end_matches("/view");
@@ -1627,7 +1819,7 @@ mod tests {
 
         // Rückgängig: Datei in den Drive-Papierkorb und aus dem Ordner, Mail behält den Anhang.
         e.filing_undo(tel.id).unwrap();
-        assert!(!local.join("Rechnungen/Telekom").join(&tel.name).exists());
+        assert!(!local.join("Klug/Rechnungen/Telekom").join(&tel.name).exists());
         assert!(drive.lock().unwrap().files.values().any(|f| f.0 == tel.name && f.3));
         assert!(e.filing_for_message(ids[0]).is_empty());
         assert!(e.filing_for_message(ids[1]).is_empty(), "die Doppelte gleich mit");

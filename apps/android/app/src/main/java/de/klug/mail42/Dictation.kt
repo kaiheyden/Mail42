@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 
 /**
  * Diktieren ohne das große Google-Fenster (Kai 13.12.2026): Mail42 hört selbst zu und zeigt nur eine kleine
- * orange Leiste „Big Thought hört zu …“ mit den erkannten Worten. Wenn möglich erkennt das Telefon die Sprache
+ * orange Leiste „Deep Thought hört zu …“ mit den erkannten Worten. Wenn möglich erkennt das Telefon die Sprache
  * selbst (ohne Internet); sonst übernimmt der Erkennungsdienst des Systems im Hintergrund. Das Zuhören läuft
  * weiter, bis „Fertig“ getippt wird, auch über Sprechpausen hinweg.
  */

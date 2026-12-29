@@ -30,5 +30,6 @@ shot calendar light 5
 shot bigthought dark 4
 shot settings light 5
 shot account light 5
+shot ablage light 9
 ls -la "$OUT"
 exit $fail

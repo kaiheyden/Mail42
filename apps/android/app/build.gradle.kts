@@ -29,6 +29,8 @@ android {
         targetSdk = 36
         versionCode = buildNumber
         versionName = "0.9.$buildNumber"
+        // Den Kern gibt es nur für diese beiden: Auf 32-Bit-Geräten soll Play die App gar nicht erst anbieten.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     signingConfigs {

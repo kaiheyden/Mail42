@@ -9,6 +9,7 @@ mod bigthought;
 mod calendar;
 mod compose;
 mod css;
+mod filing;
 mod format;
 mod home;
 mod intro;

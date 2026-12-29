@@ -217,6 +217,27 @@ impl App {
         g.add(&add);
         page.add(&g);
 
+        // Anhänge automatisch ablegen (Google Drive, Ordner, Nextcloud/HiDrive).
+        let g = adw::PreferencesGroup::new();
+        g.set_title("Anhänge");
+        let fs = self.engine.filing_setup();
+        let row = adw::ActionRow::new();
+        row.set_title("Anhänge ablegen");
+        row.set_subtitle(if fs.enabled { "An: legt Anhänge von selbst in Ordner" } else { "Aus" });
+        row.add_prefix(&gtk::Image::from_icon_name("folder-remote-symbolic"));
+        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        row.set_activatable(true);
+        let weak = Rc::downgrade(self);
+        let d = dialog.clone();
+        row.connect_activated(move |_| {
+            if let Some(a) = weak.upgrade() {
+                d.close();
+                a.open_filing();
+            }
+        });
+        g.add(&row);
+        page.add(&g);
+
         let g = adw::PreferencesGroup::new();
         g.set_title("Gemeinsame Postfächer");
         g.set_description(Some("Dein Name, wenn du eine Mail im gemeinsamen Postfach übernimmst („in Bearbeitung von …“)."));

@@ -136,14 +136,14 @@ fun OrbitLogo(active: Boolean, size: Dp = 30.dp, color: Color = P.text, onClick:
     }
 }
 
-/** Kopfzeile der Startseite: Big Thought links, Abgleichen und Einstellungen rechts. */
+/** Kopfzeile der Startseite: Deep Thought links, Abgleichen und Einstellungen rechts. */
 @Composable
 fun BrandBar(model: AppModel, actions: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Links sitzt Big Thought, etwas größer; rechts nur Abgleichen und Einstellungen.
+        // Links sitzt Deep Thought, etwas größer; rechts nur Abgleichen und Einstellungen.
         BigThoughtButton(model, large = true)
         Spacer(Modifier.weight(1f))
         actions()
@@ -157,7 +157,8 @@ fun HomeScreen(model: AppModel) {
     androidx.compose.runtime.LaunchedEffect(Unit) { model.homeShown() }
     val p = P
     val home = model.home
-    Column(Modifier.fillMaxSize().background(p.background)) {
+    // Kai 20.12.2026: Startseite schlicht in OLED-Schwarz, nichts Verspieltes; nur Deep Thought oben glimmt.
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
         BrandBar(model) {
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
             IconButton(onClick = { model.go(Screen.Settings) }) { Icon(Icons.Outlined.Settings, "Einstellungen", tint = p.text2) }
@@ -183,7 +184,7 @@ fun HomeScreen(model: AppModel) {
                 DustLink("Neue Mail", Icons.Outlined.Edit) { model.newMail() }
             }
 
-            // Mails mit KI aufräumen: nur wenn eine KI bereit ist, mit orangem Schein wie Big Thought.
+            // Mails mit KI aufräumen: nur wenn eine KI bereit ist, mit orangem Schein wie Deep Thought.
             
             if (model.suggestionsOn && model.suggestions.isNotEmpty()) BigThoughtSuggestions(model)
 
@@ -421,7 +422,6 @@ private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Bo
             .border(if (highlight) 2.dp else 1.dp, if (highlight) p.brand else if (editing) p.brand.copy(alpha = 0.45f) else p.separator, shape).clickable(onClick = onClick),
     ) {
         // Der Halo oben rechts wie im Leitstand, aber in Orange: taucht ab und zu auf und pulsiert sanft.
-        if (large || w.kind == "news") OrangeHalo(Modifier.fillMaxSize(), phase = if (w.kind == "news") 0.5f else 0f)
         if (w.kind == "calendar") { CalendarTile(model, w); return@Box }
         if (w.kind == "news") { NewsTile(model, w); return@Box }
         Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -617,7 +617,7 @@ fun WelcomeScreen(model: AppModel) {
 }
 
 /**
- * Big Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln. Antippen der Zeile öffnet die Mail,
+ * Deep Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln. Antippen der Zeile öffnet die Mail,
  * der Knopf rechts führt aus (Eintragen, Antworten), das × blendet den Vorschlag aus.
  */
 @Composable
@@ -633,7 +633,7 @@ private fun BigThoughtSuggestions(model: AppModel) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(orange))
-            T("BIG THOUGHT SCHLÄGT VOR", size = 11f, color = orange, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp), spacing = 1.6.sp)
+            T("DEEP THOUGHT SCHLÄGT VOR", size = 11f, color = orange, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp), spacing = 1.6.sp)
         }
         for (sg in model.suggestions) {
             run {

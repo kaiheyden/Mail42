@@ -406,6 +406,7 @@ impl App {
             flow.set_max_children_per_line(6);
             flow.set_column_spacing(6);
             flow.set_row_spacing(6);
+            let filed = self.engine.filing_for_message(id);
             for (i, att) in d.attachments.iter().enumerate() {
                 let b = gtk::Button::new();
                 b.add_css_class("m42-attachment");
@@ -435,7 +436,12 @@ impl App {
                     }
                 });
                 b.add_controller(rc);
-                flow.insert(&b, -1);
+                let cell = hbox(2);
+                cell.append(&b);
+                if let Some(item) = filed.iter().find(|f| f.index == i as u32) {
+                    cell.append(&self.filed_badge(item.clone()));
+                }
+                flow.insert(&cell, -1);
             }
             head.append(&flow);
             if d.attachments.len() > 1 {

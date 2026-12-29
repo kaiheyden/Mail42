@@ -32,6 +32,7 @@ mod contacts;
 mod dav;
 mod demo;
 mod drive;
+mod davstore;
 mod drafts;
 mod engine;
 mod error;

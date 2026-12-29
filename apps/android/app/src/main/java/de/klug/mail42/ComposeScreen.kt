@@ -135,7 +135,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
         }
     }
 
-    // Diktieren: Mail42 hört zu, Big Thought macht daraus eine saubere Mail.
+    // Diktieren: Mail42 hört zu, Deep Thought macht daraus eine saubere Mail.
     // Der Text kommt als Entwurf über die Signatur, gesendet wird nur auf Knopfdruck.
     var polishing by remember { mutableStateOf(false) }
     // Rechtschreibprüfung (Kai 14.12.2026): Ergebnis und noch offene Korrekturen.
@@ -162,14 +162,14 @@ fun ComposeScreen(model: AppModel, start: Draft) {
         val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
-            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Sprich deine Mail, Big Thought macht sie sauber")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Sprich deine Mail, Deep Thought macht sie sauber")
         try { dictate.launch(intent) } catch (_: android.content.ActivityNotFoundException) { model.toast("Keine Spracheingabe auf diesem Gerät") }
     }
     val dictation = remember { Dictation(context, onDone = { polish(it) }, onFail = { model.toast(it) }) }
     DisposableEffect(Unit) { onDispose { dictation.cancel() } }
     fun listenNow() { if (!dictation.start()) dictateWithWindow() }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) listenNow() else model.toast("Ohne Mikrofon-Freigabe kann Big Thought nicht zuhören")
+        if (ok) listenNow() else model.toast("Ohne Mikrofon-Freigabe kann Deep Thought nicht zuhören")
     }
     fun startDictation() {
         if (dictation.listening) { dictation.finish(); return }
@@ -637,7 +637,7 @@ private fun CloseChoice(label: String, color: androidx.compose.ui.graphics.Color
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp))
 }
 
-/** Kleine orange Leiste beim Diktieren: „Big Thought hört zu …“ mit den erkannten Worten, „Fertig“ rechts. */
+/** Kleine orange Leiste beim Diktieren: „Deep Thought hört zu …“ mit den erkannten Worten, „Fertig“ rechts. */
 @Composable
 private fun ListenStrip(listening: Boolean, live: String, onDone: () -> Unit, onCancel: () -> Unit) {
     val p = P
@@ -651,7 +651,7 @@ private fun ListenStrip(listening: Boolean, live: String, onDone: () -> Unit, on
     ) {
         OrangeOrb(Modifier.size(20.dp), moving = true)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            T(if (listening) "Big Thought hört zu …" else "Big Thought schreibt die Mail …", size = 14.5f,
+            T(if (listening) "Deep Thought hört zu …" else "Deep Thought schreibt die Mail …", size = 14.5f,
                 color = if (dark) Color(0xFFFFE2C4) else Color(0xFF2A1406))
             val hint = if (!listening) "Gleich fertig" else live.ifBlank { "Sprich einfach, dann „Fertig“ tippen" }
             T(hint, size = 13f, maxLines = 2, color = if (dark) Color(0xFFC79A76) else Color(0xFF9A7A62), modifier = Modifier.padding(top = 2.dp))

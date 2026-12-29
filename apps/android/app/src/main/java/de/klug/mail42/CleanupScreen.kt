@@ -78,7 +78,7 @@ private val Glut = Color(0xFFFF7A1A)
 private val GlutHell = Color(0xFFFFB37A)
 
 /**
- * Knopf „Mails mit KI aufräumen“ mit orangem Schein wie bei Big Thought (Kai, 06.12.2026).
+ * Knopf „Mails mit KI aufräumen“ mit orangem Schein wie bei Deep Thought (Kai, 06.12.2026).
  * Steht auf der Startseite, nur wenn eine KI bereit ist. Ein Vorschlag steht als zweite Zeile dabei,
  * darunter leise „Letztes Aufräumen rückgängig“.
  */
@@ -130,7 +130,7 @@ fun CleanupButton(model: AppModel, modifier: Modifier = Modifier) {
 }
 
 /**
- * Der Funke von Big Thought oben in der schwarzen Leiste (Kai, 11.12.2026: statt der großen Karte in der
+ * Der Funke von Deep Thought oben in der schwarzen Leiste (Kai, 11.12.2026: statt der großen Karte in der
  * Seitenleiste). Er pulsiert weich; ein Tipp klappt die KI-Funktionen auf. Nur, wenn eine KI bereit ist.
  */
 @Composable
@@ -141,9 +141,19 @@ fun AiSparkMenu(model: AppModel) {
     if (!model.aiReady && day == null) return
     var open by remember { mutableStateOf(false) }
     var showDay by remember { mutableStateOf(false) }
-    val moving = model.playful && !model.animOff
-    val t = rememberInfiniteTransition(label = "funke")
-    val breathe = if (moving) t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(if (day != null) 1100 else 2200), RepeatMode.Reverse), label = "atmen").value else 0.85f
+    // Kai 19.12.2026: Der Funke steht still (Daueranimationen kosten beim Rollen). Er atmet nur kurz beim Antippen;
+    // während Deep Thought arbeitet, kreist der Punkt (BigThoughtMark working).
+    val pulse = remember { androidx.compose.animation.core.Animatable(0.85f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun tapPulse() {
+        if (Motion.off) return
+        scope.launch {
+            pulse.animateTo(1f, tween(180))
+            pulse.animateTo(0.55f, tween(260))
+            pulse.animateTo(0.85f, tween(320))
+        }
+    }
+    val breathe = pulse.value
     Row(verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.animation.AnimatedVisibility(
             visible = day != null,
@@ -158,19 +168,10 @@ fun AiSparkMenu(model: AppModel) {
         Box {
             Box(
                 Modifier.padding(start = 2.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable { if (model.tomorrow != null) showDay = true else open = true }
+                    .clickable { tapPulse(); if (model.tomorrow != null) showDay = true else open = true }
                     .padding(horizontal = 7.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (day != null) {
-                    // Orangener Nebel hinter dem Funken, der mitatmet.
-                    androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
-                        val c = center
-                        val r = size.minDimension / 2 * (0.75f + 0.25f * breathe)
-                        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
-                            listOf(Color(0xFFFF8A1F).copy(alpha = 0.55f * breathe), Color(0xFFC2410C).copy(alpha = 0.18f * breathe), Color.Transparent), c, r), r, c)
-                    }
-                }
                 BigThoughtMark(Modifier.size(24.dp), 0f, breathe, working = model.bigThinking)
             }
             Menu42(expanded = open, onDismissRequest = { open = false }) {
@@ -183,7 +184,7 @@ fun AiSparkMenu(model: AppModel) {
                     if (model.cleanupLast.count > 0u) {
                         MenuItem("Letztes Aufräumen rückgängig", Icons.AutoMirrored.Outlined.Undo) { open = false; model.undoCleanup() }
                     }
-                    MenuItem("Big Thought fragen", Icons.Outlined.ChatBubbleOutline) { open = false; model.openBigThought(null) }
+                    MenuItem("Deep Thought fragen", Icons.Outlined.ChatBubbleOutline) { open = false; model.openBigThought(null) }
                 }
             }
             Menu42(expanded = showDay, onDismissRequest = { showDay = false; model.tomorrowSeen() }) {
@@ -230,7 +231,7 @@ fun CleanupHintStrip(model: AppModel) {
 private val presets = listOf("7" to "7 Tage", "30" to "30 Tage", "90" to "3 Monate", "alt" to "Älter als 3 Monate", "alles" to "Alles")
 
 /**
- * Der Ablauf fürs Handy: Zeitraum wählen, Big Thought sieht sich den Eingang an, Vorschläge je Gruppe
+ * Der Ablauf fürs Handy: Zeitraum wählen, Deep Thought sieht sich den Eingang an, Vorschläge je Gruppe
  * bestätigen (Löschen, Einsortieren mit Ordnerwahl, Archiv, Nichts tun), einzelne Mails abwählbar.
  * Es passiert nichts ohne Bestätigung; danach lässt sich alles zurücknehmen.
  */
@@ -245,7 +246,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
     var start by remember { mutableStateOf(LocalDate.now().minusDays(30)) }
     var end by remember { mutableStateOf(LocalDate.now()) }
     var preset by remember { mutableStateOf("30") }
-    // Kai 12.12.2026: eigener Wunsch in Worten, zusätzlich zu dem, was Big Thought von sich aus vorschlägt.
+    // Kai 12.12.2026: eigener Wunsch in Worten, zusätzlich zu dem, was Deep Thought von sich aus vorschlägt.
     var wish by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf<CleanupPlan?>(null) }
@@ -332,7 +333,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
             when {
                 loading || model.options.view == "aufraeumen-denken" -> Thinking(model)
                 shown == null -> {
-                    T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails sortiert es mit ein, kennzeichnet sie aber deutlich mit ⚑ Achtung.",
+                    T("Für welchen Zeitraum soll Deep Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails sortiert es mit ein, kennzeichnet sie aber deutlich mit ⚑ Achtung.",
                         size = 14f, color = p.text2)
                     Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((id, title) in presets) Pill(title, preset == id) { choose(id) }
@@ -362,7 +363,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                             },
                         )
                     }
-                    T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Neue Ordner legt es erst an, wenn du zustimmst.",
+                    T("Deep Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Neue Ordner legt es erst an, wenn du zustimmst.",
                         size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp))
                     error?.let { T(it, size = 14f, color = p.danger, modifier = Modifier.padding(top = 14.dp)) }
                     if (model.cleanupLast.count > 0u) {
@@ -374,7 +375,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                     }
                 }
                 shown.groups.isEmpty() -> {
-                    T(shown.note.ifEmpty { "Big Thought hat ${shown.checked} Mails angesehen und nichts gefunden, das weg kann. Der Eingang ist in diesem Zeitraum aufgeräumt." },
+                    T(shown.note.ifEmpty { "Deep Thought hat ${shown.checked} Mails angesehen und nichts gefunden, das weg kann. Der Eingang ist in diesem Zeitraum aufgeräumt." },
                         size = 15f, modifier = Modifier.padding(top = 8.dp))
                 }
                 else -> {
@@ -445,7 +446,7 @@ private fun Thinking(model: AppModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BigThoughtMark(Modifier.size(72.dp), if (model.playful) spin else 40f, if (model.playful) 0.6f + 0.4f * breathe else 0.9f, working = true)
-        T("Big Thought sieht sich den Eingang an …", size = 15f, weight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(top = 16.dp))
+        T("Deep Thought sieht sich den Eingang an …", size = 15f, weight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(top = 16.dp))
         T("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.", size = 13f, color = Color(0xFF8A8A90), modifier = Modifier.padding(top = 6.dp))
     }
 }
@@ -561,7 +562,7 @@ private fun ActionChip(text: String, on: Boolean, color: Color, onClick: () -> U
 
 /**
  * „Nur Mails an“ (Kai 12.12.2026, Familienpostfach): je Konto mit mehreren Empfänger-Adressen die eigenen
- * anhaken. Die Wahl gilt gleich und bleibt gemerkt, auch für Big Thought und den Reiter „An mich“.
+ * anhaken. Die Wahl gilt gleich und bleibt gemerkt, auch für Deep Thought und den Reiter „An mich“.
  */
 @Composable
 private fun OnlyTo(model: AppModel) {

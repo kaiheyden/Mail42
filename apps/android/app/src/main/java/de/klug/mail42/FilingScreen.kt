@@ -75,6 +75,10 @@ fun FilingScreen(model: AppModel) {
     var over by remember { mutableStateOf<FilingOverview?>(null) }
     var moving by remember { mutableStateOf<FiledItem?>(null) }
     var openItem by remember { mutableStateOf<Long?>(null) }
+    // Kai 28.12.2026: beim Einschalten ohne Ziel fragen „Wo sollen Anhänge hin?“
+    var askWhere by remember { mutableStateOf(false) }
+    var davOpen by remember { mutableStateOf(false) }
+    var enableAfterPick by remember { mutableStateOf(false) }
     fun reload() = scope.launch { over = Core.call { it.filingOverview() }.getOrNull() }
     LaunchedEffect(model.filingVersion) { over = Core.call { it.filingOverview() }.getOrNull() }
     val o = over
@@ -93,9 +97,11 @@ fun FilingScreen(model: AppModel) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
-            change(local = true, path = tree.toString())
+            change(enabled = if (enableAfterPick) true else null, local = true, path = tree.toString())
         }
+        enableAfterPick = false
     }
+    fun hasTarget() = setup != null && ((setup.driveConnected && setup.driveOn) || (setup.localByApp && setup.localOn) || (setup.davConnected && setup.davOn))
 
     Column(Modifier.fillMaxSize().background(p.background)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -113,11 +119,15 @@ fun FilingScreen(model: AppModel) {
             )
             Card {
                 Line("Automatisch ablegen", if (setup.enabled) (if (setup.aiReady) "Die KI ordnet ein" else "Ordnet nach Stichwörtern ein, mit KI genauer") else "Aus") {
-                    SlimSwitch(setup.enabled, { change(enabled = it) })
+                    SlimSwitch(setup.enabled, { if (it && !hasTarget()) askWhere = true else change(enabled = it) })
                 }
             }
             if (o.problem.isNotEmpty() && setup.enabled) {
-                T(o.problem, size = 13.5f, color = Achtung, modifier = Modifier.padding(horizontal = 4.dp))
+                // Kai 28.12.2026: Der Hinweis muss sich antippen lassen, wenn er ums neu Verbinden bittet.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T(o.problem, size = 13.5f, color = Achtung, modifier = Modifier.weight(1f))
+                    if (o.problem.contains("verbinden") && !model.driveWaiting) Small("Neu verbinden") { if (o.problem.contains("Cloud")) davOpen = true else model.connectDrive(context) }
+                }
             }
             Caps("Wohin", modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             Card {
@@ -145,6 +155,17 @@ fun FilingScreen(model: AppModel) {
                     Divider()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.End) {
                         Small("Anderen Ordner wählen", color = p.text3) { runCatching { treePicker.launch(Uri.parse(setup.localPath)) } }
+                    }
+                }
+                Divider()
+                Line("Nextcloud · HiDrive", if (setup.davConnected) "Ordner „Mail42“ · " + davHost(setup.davUrl) else "Eigene Cloud über WebDAV") {
+                    if (setup.davConnected) SlimSwitch(setup.davOn, { on -> scope.launch { Core.call { it.setFilingDav(on) }; model.filingChanged(); reload() } })
+                    else Small("Verbinden") { davOpen = true }
+                }
+                if (setup.davConnected) {
+                    Divider()
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.End) {
+                        Small("Trennen", color = p.text3) { scope.launch { Core.call { it.filingDavDisconnect() }; model.filingChanged(); reload() } }
                     }
                 }
             }
@@ -181,6 +202,36 @@ fun FilingScreen(model: AppModel) {
             if (o.queued > 0u) T("${o.queued} warten auf das Hochladen, z. B. bis wieder Netz da ist.", size = 12.5f, color = p.text3, modifier = Modifier.padding(horizontal = 4.dp))
             T("Ordner: " + setup.categories.joinToString(" · "), size = 12.5f, color = p.text3, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
             Spacer(Modifier.height(24.dp))
+        }
+    }
+    if (askWhere && setup != null) {
+        WhereDialog(
+            onDismiss = { askWhere = false },
+            onDrive = {
+                askWhere = false
+                scope.launch {
+                    Core.call { it.setFiling(true, true, setup.localOn, setup.localPath) }
+                    model.filingChanged(); reload()
+                    if (!setup.driveConnected) model.connectDrive(context)
+                }
+            },
+            onFolder = { askWhere = false; enableAfterPick = true; runCatching { treePicker.launch(null) } },
+            onCloud = { askWhere = false; davOpen = true },
+        )
+    }
+    if (davOpen) {
+        DavDialog(onDismiss = { davOpen = false }) { url, user, pass, done ->
+            scope.launch {
+                Core.call { it.filingDavConnect(url, user, pass) }
+                    .onSuccess { s ->
+                        if (!s.enabled) Core.call { it.setFiling(true, s.driveOn, s.localOn, s.localPath) }
+                        davOpen = false
+                        model.toast("Cloud verbunden. Anhänge kommen in den Ordner „Mail42“.")
+                        model.filingChanged(); reload()
+                        done(null)
+                    }
+                    .onFailure { done(it.message ?: "Verbinden ging nicht") }
+            }
         }
     }
     moving?.let { item ->
@@ -380,6 +431,76 @@ private fun Divider() {
 private fun Small(text: String, color: Color = FiledBlue, onClick: () -> Unit) {
     T(text, size = 13.5f, color = color, weight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
+}
+
+private fun davHost(url: String): String = runCatching { Uri.parse(url).host ?: url }.getOrDefault(url)
+
+/** „Wo sollen Anhänge hin?“ – drei Wege, ohne Fachwörter. */
+@Composable
+private fun WhereDialog(onDismiss: () -> Unit, onDrive: () -> Unit, onFolder: () -> Unit, onCloud: () -> Unit) {
+    val p = P
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.card,
+        title = { T("Wo sollen Anhänge hin?", size = 18f, weight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Choice("Google Drive", "Anmelden mit Google", onDrive)
+                Choice("Ordner auf dem Gerät", "Zum Beispiel Downloads › Mail42", onFolder)
+                Choice("Nextcloud oder Strato HiDrive", "Nur Adresse, Benutzer und Passwort", onCloud)
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { T("Abbrechen", size = 14f, color = p.text2) } },
+    )
+}
+
+@Composable
+private fun Choice(title: String, line: String, onClick: () -> Unit) {
+    val p = P
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+    ) {
+        T(title, size = 15f, weight = FontWeight.Medium)
+        T(line, size = 12.5f, color = p.text3)
+    }
+}
+
+/** Eigene Cloud verbinden: Adresse, Benutzer, (App-)Passwort. */
+@Composable
+private fun DavDialog(onDismiss: () -> Unit, onConnect: (String, String, String, (String?) -> Unit) -> Unit) {
+    val p = P
+    var url by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = p.card,
+        title = { T("Nextcloud · HiDrive", size = 18f, weight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Bei Nextcloud reicht die Adresse, z. B. cloud.firma.de. Bei HiDrive: hidrive.strato.com. Am besten ein App-Passwort nehmen.", size = 13f, color = p.text2)
+                OutlinedTextField(url, { url = it; error = "" }, label = { T("Adresse", size = 13f) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(user, { user = it; error = "" }, label = { T("Benutzer", size = 13f) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    pass, { pass = it; error = "" }, label = { T("Passwort", size = 13f) }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error.isNotEmpty()) T(error, size = 13f, color = Achtung)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && url.isNotBlank() && user.isNotBlank() && pass.isNotEmpty(), onClick = {
+                busy = true
+                onConnect(url, user, pass) { e -> busy = false; if (e != null) error = e }
+            }) { T(if (busy) "Prüfe …" else "Verbinden", size = 14f, color = FiledBlue, weight = FontWeight.Medium) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { T("Abbrechen", size = 14f, color = p.text2) } },
+    )
 }
 
 /** Lesbarer Name eines freigegebenen Ordners („primary:Download/Mail42“ → „Download › Mail42“). */

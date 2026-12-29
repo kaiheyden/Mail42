@@ -506,6 +506,20 @@ class AppModel : ViewModel() {
             }
             "offline" -> { stack.add(Screen.Mail); offlineLine = "Klug: Server nicht erreichbar seit 10:05" }
             "striche" -> { stack.add(Screen.Mail); rowLines = 2 }
+            "rollen" -> {
+                // Zum Messen des Rollens eine lange Liste: 300 Entwürfe im Demo-Postfach.
+                Core.call { e ->
+                    val acc = e.accounts().first().id
+                    val names = listOf("Anna Schmidt", "Markus Becker", "Elektro Süd", "Julia Hoffmann", "Thomas Weber", "Steuerbüro Lindner")
+                    for (i in 1..300) {
+                        val d = e.newDraft(acc)
+                        e.saveDraft(d.copy(to = "${names[i % names.size]} <t$i@mail42.example>", subject = "Testmail $i zum Rollen",
+                            body = "Hallo, das ist die Testmail Nummer $i mit etwas Vorschautext, damit die Zeile wie echt aussieht."))
+                    }
+                }
+                stack.add(Screen.Mail)
+                openMailbox("all-drafts", remember = false)
+            }
             "meldung" -> { stack.add(Screen.Mail); notifyNew(Mail42App.app, rows.take(2)) }
             "antwort" -> {
                 // Bildschirmfoto: Antwort mit ganzem Verlauf darunter (Kai 14.12.2026).
@@ -958,7 +972,7 @@ class AppModel : ViewModel() {
         refreshCleanup()
     }
 
-    // ---------- Big Thought schlägt vor (Startseite) ----------
+    // ---------- Deep Thought schlägt vor (Startseite) ----------
     var suggestions by mutableStateOf<List<de.klug.mail42.core.BtSuggestion>>(emptyList())
         private set
     var suggestionsOn by mutableStateOf(true)
@@ -1624,7 +1638,7 @@ class AppModel : ViewModel() {
     }
 
     fun openCleanup(hint: de.klug.mail42.core.CleanupHint? = null) {
-        if (!aiReady) { toast("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, Pro, „KI und Big Thought“)."); return }
+        if (!aiReady) { toast("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, Pro, „KI und Deep Thought“)."); return }
         go(Screen.Cleanup(hint?.from ?: 0, hint?.to ?: 0))
     }
 
@@ -1877,7 +1891,7 @@ class AppModel : ViewModel() {
         viewModelScope.launch { Core.quiet("Vorschau") { it.setUiState("preview_lines", n.toString()) } }
     }
 
-    /** Morgenbriefing von Big Thought (Meldung um 7:30, auf Wunsch vorgelesen). */
+    /** Morgenbriefing von Deep Thought (Meldung um 7:30, auf Wunsch vorgelesen). */
     var briefing by mutableStateOf(true)
         private set
 
@@ -1939,7 +1953,7 @@ class AppModel : ViewModel() {
         viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("chat_view", if (on) "1" else "0") } }
     }
 
-    // ---------- Big Thought: Vollbild-Chat mit der KI ----------
+    // ---------- Deep Thought: Vollbild-Chat mit der KI ----------
     val bigThoughtTurns = androidx.compose.runtime.mutableStateListOf<de.klug.mail42.core.AiChatTurn>()
     var bigThinking by mutableStateOf(false)
         private set
@@ -1949,7 +1963,7 @@ class AppModel : ViewModel() {
     var bigThoughtSnapshot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     var bigThoughtSource by mutableStateOf("")
         private set
-    /** Was Big Thought tun möchte und erst nach „Ja“ tut (z. B. eine Mail senden): Aktion und Satz dazu. */
+    /** Was Deep Thought tun möchte und erst nach „Ja“ tut (z. B. eine Mail senden): Aktion und Satz dazu. */
     var bigThoughtAction by mutableStateOf<Pair<String, String>?>(null)
         private set
     var bigThoughtNote by mutableStateOf("")
@@ -1982,7 +1996,7 @@ class AppModel : ViewModel() {
             Core.call { it.aiConfirm(action) }
                 .onSuccess {
                     bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it))
-                    // Big Thought hat vielleicht Mails verschoben oder markiert: Liste neu, Änderungen zum Server.
+                    // Deep Thought hat vielleicht Mails verschoben oder markiert: Liste neu, Änderungen zum Server.
                     if (action.contains("\"mail42_")) { schedulePush(8); refreshNow() }
                     if (action.contains("\"kalender_")) calendarChanged()
                 }
@@ -1999,10 +2013,10 @@ class AppModel : ViewModel() {
 
     // ---------------------------------------------------------------- Stimme
 
-    /** Big Thought liest Antworten vor (UiState `bt_voice`, "1" = an). */
+    /** Deep Thought liest Antworten vor (UiState `bt_voice`, "1" = an). */
     var voiceOn by mutableStateOf(false)
         private set
-    /** Gerade spricht Big Thought (für das Lautsprecher-Zeichen). */
+    /** Gerade spricht Deep Thought (für das Lautsprecher-Zeichen). */
     var speaking by mutableStateOf(false)
         private set
 
@@ -2052,7 +2066,7 @@ class AppModel : ViewModel() {
                     bigThoughtNote = it.note
                     bigThoughtAction = if (it.action.isNotEmpty()) it.action to it.actionText else null
                 }
-                .onFailure { bigThoughtError = it.message ?: "Big Thought hat gerade keine Antwort." }
+                .onFailure { bigThoughtError = it.message ?: "Deep Thought hat gerade keine Antwort." }
             bigThinking = false
         }
     }
@@ -2318,6 +2332,15 @@ class AppModel : ViewModel() {
     fun forward(id: Long) {
         viewModelScope.launch {
             Core.call { it.forwardDraft(id) }.onSuccess { go(Screen.Compose(it)) }
+                .onFailure { toast(it.message ?: "Weiterleiten ging nicht") }
+        }
+    }
+
+    /** Kai 21.12.2026: mehrere markierte Mails als Anhänge (.eml) in einer neuen Mail weiterleiten. */
+    fun forwardMany(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            Core.call { it.forwardMany(ids) }.onSuccess { endSelection(); go(Screen.Compose(it)) }
                 .onFailure { toast(it.message ?: "Weiterleiten ging nicht") }
         }
     }

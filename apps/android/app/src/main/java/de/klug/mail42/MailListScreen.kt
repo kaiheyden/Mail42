@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Archive
@@ -757,7 +758,7 @@ private fun AiSearchLine(model: AppModel) {
     ) {
         BigThoughtMark(Modifier.size(20.dp), 0f, 1f, working = model.aiSearching)
         T(
-            if (model.aiSearching) "Big Thought sucht in allen Postfächern …" else "Mit KI suchen: „${model.search.trim()}“",
+            if (model.aiSearching) "Deep Thought sucht in allen Postfächern …" else "Mit KI suchen: „${model.search.trim()}“",
             size = 14f, color = p.link, maxLines = 1, modifier = Modifier.padding(start = 10.dp),
         )
     }
@@ -969,6 +970,7 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
                 T("Mehr", size = 11.5f, color = label, modifier = Modifier.padding(top = 3.dp))
             }
             Menu42(expanded = more, onDismissRequest = { more = false }) {
+                MenuItem("Weiterleiten", Icons.AutoMirrored.Outlined.Forward) { more = false; model.forwardMany(ids) }
                 val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
                 MenuItem(if (allPinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(ids, !allPinned) }
                 MenuItem(if (anyUnread) "Gelesen" else "Ungelesen", if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread) { more = false; model.setRead(ids, anyUnread) }
@@ -1393,7 +1395,8 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
     Row(
         Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() }
+            // Lage nur merken, wo der Saug-Effekt sie braucht (markierte Zeilen); sonst kostet es bei jedem Bild beim Rollen.
+            .then(if (model.selecting && row.id in model.selection) Modifier.onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() } else Modifier)
             .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected || (model.wide && (model.screen as? Screen.Reader)?.id == row.id)) p.selection else p.list)
             .combinedClickable(
@@ -2228,7 +2231,8 @@ private fun ColumnRowView(model: AppModel, row: MessageRow) {
     val cols = shownColumns(model)
     Row(
         Modifier.fillMaxWidth()
-            .onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() }
+            // Lage nur merken, wo der Saug-Effekt sie braucht (markierte Zeilen); sonst kostet es bei jedem Bild beim Rollen.
+            .then(if (model.selecting && row.id in model.selection) Modifier.onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() } else Modifier)
             .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected || open) p.selection else p.list)
             .combinedClickable(

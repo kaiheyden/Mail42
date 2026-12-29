@@ -109,6 +109,29 @@ impl App {
         tabs.set_margin_bottom(4);
         list_panel.append(&tabs);
 
+        // Leise Zeile der Anhang-Ablage, nur wenn sie etwas braucht (wie Android).
+        let filing_hint = gtk::Revealer::new();
+        let hint_btn = gtk::Button::new();
+        hint_btn.add_css_class("flat");
+        hint_btn.add_css_class("m42-filing-hint");
+        let hint_row = hbox(8);
+        hint_row.append(&gtk::Image::from_icon_name("folder-remote-symbolic"));
+        let filing_hint_label = line("", &[]);
+        filing_hint_label.set_hexpand(true);
+        hint_row.append(&filing_hint_label);
+        hint_row.append(&label("Ansehen", &["m42-link"]));
+        hint_btn.set_child(Some(&hint_row));
+        hint_btn.set_margin_start(12);
+        hint_btn.set_margin_end(12);
+        filing_hint.set_child(Some(&hint_btn));
+        list_panel.append(&filing_hint);
+        let weak = Rc::downgrade(self);
+        hint_btn.connect_clicked(move |_| {
+            if let Some(a) = weak.upgrade() {
+                a.open_filing();
+            }
+        });
+
         let list = gtk::ListBox::new();
         list.add_css_class("m42-list");
         list.set_selection_mode(gtk::SelectionMode::Multiple);
@@ -155,6 +178,8 @@ impl App {
             search_entry: search_entry.clone(),
             reader,
             status,
+            filing_hint: filing_hint.clone(),
+            filing_hint_label: filing_hint_label.clone(),
         });
 
         // ---------- Verhalten

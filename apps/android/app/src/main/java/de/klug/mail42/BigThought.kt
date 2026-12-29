@@ -78,7 +78,7 @@ private val Ember = Color(0xFFFF7A1A)
 private val Amber = Color(0xFFFFB347)
 private val DeepRed = Color(0xFFB8321A)
 
-/** Bild des ganzen Bildschirms, damit er beim Öffnen von Big Thought in Pixel zerfallen kann. */
+/** Bild des ganzen Bildschirms, damit er beim Öffnen von Deep Thought in Pixel zerfallen kann. */
 fun snapshotOf(view: View): ImageBitmap? = runCatching {
     val root = view.rootView
     if (root.width <= 0 || root.height <= 0) return null
@@ -88,9 +88,9 @@ fun snapshotOf(view: View): ImageBitmap? = runCatching {
 }.getOrNull()
 
 /**
- * Knopf für Big Thought. Auf der Startseite (groß) steht nur der Schriftzug, umgeben von einem leisen
+ * Knopf für Deep Thought. Auf der Startseite (groß) steht nur der Schriftzug, umgeben von einem leisen
  * Nebel wie um ein schwarzes Loch: dunkler Kern, ein orangener Nebelrand, der sich langsam dreht und
- * wabert, als wäre man in Big Thought drin. Im seriösen Modus steht der Nebel still.
+ * wabert, als wäre man in Deep Thought drin. Im seriösen Modus steht der Nebel still.
  * Klein (in anderen Leisten) bleibt das Zeichen mit Kern und Umlaufbahn.
  */
 @Composable
@@ -112,7 +112,7 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OrangeOrb(Modifier.size(22.dp), moving)
-                T("Big Thought", size = 17f, color = P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp,
+                T("Deep Thought", size = 17f, color = P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp,
                     modifier = Modifier.padding(start = 10.dp))
             }
             return
@@ -122,7 +122,7 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
                 .padding(start = 22.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
                 .drawBehind { blackHoleMist(if (moving) spin else 40f, if (moving) breathe else 0.9f, dark) },
         ) {
-            T("Big Thought", size = 17f, color = if (onBlack) Color.White.copy(alpha = 0.92f) else P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp)
+            T("Deep Thought", size = 17f, color = if (onBlack) Color.White.copy(alpha = 0.92f) else P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp)
         }
         return
     }
@@ -133,7 +133,7 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BigThoughtMark(Modifier.size(24.dp), spin, breathe, working = model.bigThinking)
-        T("Big Thought", size = 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else P.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+        T("Deep Thought", size = 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else P.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
     }
 }
 
@@ -213,14 +213,14 @@ internal fun OrangeOrb(modifier: Modifier, moving: Boolean) {
 }
 
 /**
- * Das Logo von Big Thought (Kai, 11.12.2026: Entwurf „Funke“): ein vierzackiger Stern mit orangem Verlauf
+ * Das Logo von Deep Thought (Kai, 11.12.2026: Entwurf „Funke“): ein vierzackiger Stern mit orangem Verlauf
  * (#FFB25C innen, #E86F00 außen) und ein kleiner Punkt oben rechts. Er pulsiert weich mit `breathe`
  * (0,6 bis 1); im seriösen Modus übergeben die Aufrufer einen festen Wert. `spin` bleibt für die Aufrufer
  * erhalten, der Funke dreht sich nicht.
  */
 @Composable
 fun BigThoughtMark(modifier: Modifier, @Suppress("UNUSED_PARAMETER") spin: Float, breathe: Float, working: Boolean = false) {
-    // Kai 12.12.2026: Während Big Thought arbeitet, kreist der kleine Punkt um den Funken.
+    // Kai 12.12.2026: Während Deep Thought arbeitet, kreist der kleine Punkt um den Funken.
     val angle = if (working) {
         val t = rememberInfiniteTransition(label = "kreisen")
         t.animateFloat(-45f, 315f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "winkel").value
@@ -347,11 +347,11 @@ internal fun PixelDissolve(image: ImageBitmap, cols: Int = 36, millis: Int = 125
 }
 
 private val waiting = listOf(
-    "Big Thought wartet auf deine Frage.",
-    "Big Thought ist bereit. Frag ruhig.",
+    "Deep Thought wartet auf deine Frage.",
+    "Deep Thought ist bereit. Frag ruhig.",
     "Stell die Frage. Die Antwort kommt hoffentlich schneller als in siebeneinhalb Millionen Jahren.",
 )
-private val thinkingLines = listOf("Big Thought denkt nach …", "Rechnet …", "Wägt ab …", "Fast so weit …")
+private val thinkingLines = listOf("Deep Thought denkt nach …", "Rechnet …", "Wägt ab …", "Fast so weit …")
 
 @Composable
 fun BigThoughtScreen(model: AppModel) {
@@ -368,7 +368,7 @@ fun BigThoughtScreen(model: AppModel) {
     LaunchedEffect(turns.size, thinking) { if (turns.isNotEmpty()) list.animateScrollToItem(turns.size - 1 + if (thinking) 1 else 0) }
     BackHandler { model.stopSpeaking(); model.back() }
 
-    // Gespräch: Mikrofon → Frage → Big Thought antwortet laut → hört wieder zu, bis man abbricht.
+    // Gespräch: Mikrofon → Frage → Deep Thought antwortet laut → hört wieder zu, bis man abbricht.
     var talking by remember { mutableStateOf(false) }
     var heard by remember { mutableStateOf(false) }
     val listen = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -385,7 +385,7 @@ fun BigThoughtScreen(model: AppModel) {
         val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
-            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Frag Big Thought")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Frag Deep Thought")
         try { listen.launch(intent) } catch (_: android.content.ActivityNotFoundException) { model.toast("Keine Spracheingabe auf diesem Gerät") }
     }
     LaunchedEffect(model.speaking) {
@@ -405,7 +405,7 @@ fun BigThoughtScreen(model: AppModel) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = Color.White.copy(alpha = 0.8f)) }
                 Column(Modifier.weight(1f)) {
-                    T("BIG THOUGHT", size = 13f, color = Color.White, weight = FontWeight.SemiBold, spacing = 3.sp)
+                    T("DEEP THOUGHT", size = 13f, color = Color.White, weight = FontWeight.SemiBold, spacing = 3.sp)
                     T(model.bigThoughtSource, size = 11f, color = Amber.copy(alpha = 0.75f))
                 }
                 IconButton(onClick = { if (model.speaking) model.stopSpeaking() else model.changeVoiceOn(!model.voiceOn) }) {
@@ -444,13 +444,13 @@ fun BigThoughtScreen(model: AppModel) {
             if (model.bigThoughtNote.isNotEmpty()) {
                 T(model.bigThoughtNote, size = 12f, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
             }
-            // Rückfrage, bevor Big Thought etwas sendet, löscht oder verschiebt.
+            // Rückfrage, bevor Deep Thought etwas sendet, löscht oder verschiebt.
             model.bigThoughtAction?.let { (_, what) ->
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp))
                         .background(Color.White.copy(alpha = 0.06f)).border(1.dp, Ember.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp),
                 ) {
-                    T("Big Thought fragt nach", size = 12f, color = Amber, weight = FontWeight.SemiBold, spacing = 1.sp)
+                    T("Deep Thought fragt nach", size = 12f, color = Amber, weight = FontWeight.SemiBold, spacing = 1.sp)
                     T(what, size = 15f, color = Color.White, modifier = Modifier.padding(top = 6.dp))
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
@@ -483,7 +483,7 @@ fun BigThoughtScreen(model: AppModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    if (input.isEmpty()) T("Frag Big Thought …", size = 15.5f, color = Color.White.copy(alpha = 0.35f))
+                    if (input.isEmpty()) T("Frag Deep Thought …", size = 15.5f, color = Color.White.copy(alpha = 0.35f))
                     BasicTextField(
                         input, { input = it },
                         textStyle = TextStyle(color = Color.White, fontSize = 15.5.sp, fontFamily = Fonts.ui),

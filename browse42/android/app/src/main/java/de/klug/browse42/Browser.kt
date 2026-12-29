@@ -142,6 +142,12 @@ class Browser(val app: Application) {
 
     init { store.sync = sync; scope.launch { loadFilter() } }
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val pause = Runnable { sync.stop() }
+    fun awake() { main.removeCallbacks(pause); sync.start(); sync.now() }
+    /** Die App ist nicht mehr zu sehen: noch kurz Zeit, den letzten Stand zu schicken. Danach ruht die Verbindung und braucht keinen Strom. */
+    fun rest() { sync.now(); main.removeCallbacks(pause); main.postDelayed(pause, 8000) }
+
     // ---------- Filter ----------
     private suspend fun loadFilter() = withContext(Dispatchers.IO) {
         // Im Paket heißt die Liste .bin, weil Android Dateien mit .gz beim Bauen heimlich auspackt.

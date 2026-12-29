@@ -168,7 +168,7 @@ private fun Start(b: Browser, tab: Tab) {
                         row.forEachIndexed { x, t -> val i = y * 4 + x
                             Box(Modifier.weight(1f)) {
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).combinedClickable(onLongClick = { edit = true }) { if (t == null) tile = -1 else if (edit) tile = i else b.load(t.url, true) }.padding(vertical = 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                                    if (t != null) SiteIcon(t.url, 54.dp, true) else Box(Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, c.strong, RoundedCornerShape(16.dp)), Alignment.Center) { Ic(Icons.plus, color = c.muted) }
+                                    if (t != null) SiteIcon(t.url, 54.dp, true, t.title) else Box(Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, c.strong, RoundedCornerShape(16.dp)), Alignment.Center) { Ic(Icons.plus, color = c.muted) }
                                     T(t?.title ?: "Neu", size = 12.sp, color = c.muted, lines = 1)
                                 }
                                 if (edit && t != null) Box(Modifier.align(Alignment.TopEnd).size(40.dp).clip(CircleShape).clickable { b.saveTiles(tiles.filterIndexed { n, _ -> n != i }) }.semantics { contentDescription = "${t.title} entfernen" }, Alignment.Center) { Box(Modifier.size(22.dp).clip(CircleShape).background(c.text), Alignment.Center) { Ic(Icons.close, 13.dp, c.page) } }

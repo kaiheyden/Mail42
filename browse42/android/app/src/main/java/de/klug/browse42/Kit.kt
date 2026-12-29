@@ -169,11 +169,11 @@ fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Mod
 
 /** Symbol einer Webseite, sonst ihr Anfangsbuchstabe. */
 @Composable
-fun SiteIcon(url: String, size: Dp = 34.dp, big: Boolean = false) {
+fun SiteIcon(url: String, size: Dp = 34.dp, big: Boolean = false, name: String = "") {
     val host = Urls.host(url); val b = App.browser
     val image by produceState<android.graphics.Bitmap?>(null, host, b.version) { value = withContext(Dispatchers.IO) { runCatching { b.iconFor(host) }.getOrNull() } }
     Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(if (big) c.card else c.surface).then(if (big) Modifier.border(1.dp, c.line, RoundedCornerShape(size * .3f)) else Modifier), Alignment.Center) {
-        image?.let { Image(it.asImageBitmap(), null, Modifier.size(size * .52f).clip(RoundedCornerShape(4.dp))) } ?: T(Urls.bareHost(url).take(1).uppercase().ifEmpty { "?" }, size = (size.value * .4f).sp, weight = 600, family = Grotesk)
+        image?.let { Image(it.asImageBitmap(), null, Modifier.size(size * .52f).clip(RoundedCornerShape(4.dp))) } ?: T(name.ifBlank { Urls.bareHost(url) }.take(1).uppercase().ifEmpty { "?" }, size = (size.value * .4f).sp, weight = 600, family = Grotesk)
     }
 }
 

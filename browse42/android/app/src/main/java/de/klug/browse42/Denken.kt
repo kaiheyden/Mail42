@@ -94,9 +94,9 @@ private fun Nebula(modifier: Modifier, busy: Boolean, quiet: Boolean) {
 
 private fun inline(text: String) = buildAnnotatedString {
     var at = 0
-    for (m in Regex("\\*\\*([^*\\n]+)\\*\\*|`([^`\\n]+)`").findAll(text)) {
+    for (m in Regex("\\*\\*([^*\\n]+)\\*\\*|`([^`\\n]+)`|(?<![\\w*])\\*([^*\\s][^*\\n]*)\\*(?![\\w*])").findAll(text)) {
         append(text.substring(at, m.range.first)); at = m.range.last + 1
-        if (m.groupValues[1].isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight(600), color = Color.White)) { append(m.groupValues[1]) } else withStyle(SpanStyle(fontFamily = FontFamily.Monospace, color = Amber)) { append(m.groupValues[2]) }
+        if (m.groupValues[1].isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight(600), color = Color.White)) { append(m.groupValues[1]) } else if (m.groupValues[3].isNotEmpty()) withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(m.groupValues[3]) } else withStyle(SpanStyle(fontFamily = FontFamily.Monospace, color = Amber)) { append(m.groupValues[2]) }
     }
     append(text.substring(at))
 }

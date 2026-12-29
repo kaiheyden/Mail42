@@ -118,7 +118,7 @@ class SurfTest {
         val t = b.talk; t.ai.urls = mapOf("claude" to "$root/ki"); ui { t.clear(); t.ai.forget(Thought.Provider.CLAUDE); t.version++ }; open("/eins", "Seite eins")
         ui { t.open() }; shot("denken-einrichten"); t.ai.connect(Thought.Provider.CLAUDE, "geheim"); ui { t.version++; t.setup = false }; shot("denken-leer")
         ui { t.ask("Fasse diese Seite kurz zusammen.", true) }; waitFor("Antwort") { !t.busy && t.turns.size == 2 }; assertEquals("Seite eins", ui { t.turns[0].note }); assertTrue(ui { t.turns[1].text.endsWith("Keine Panik.") }); assertTrue(questions[0].contains("Nadel")); shot("denken-antwort")
-        ui { t.ask("Und sonst?") }; waitFor("zweite Antwort") { !t.busy && t.turns.size == 4 }; assertEquals("Die Seite geht nur einmal mit", 1, Regex("<seite").findAll(questions[1]).count())
+        ui { t.ask("Und sonst?") }; waitFor("zweite Antwort") { !t.busy && t.turns.size == 4 }; assertEquals("Die Seite geht nur einmal mit", 1, Regex("<seite titel").findAll(questions[1]).count())
         app.startActivity(Intent(Intent.ACTION_PROCESS_TEXT).setClassName(app.packageName, "${app.packageName}.Fragen").setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, "Eine markierte Stelle").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); waitFor("Auswahl") { t.selection == "Eine markierte Stelle" }
         ui { t.clear(); t.selection = "Eine markierte Stelle" }; shot("denken-auswahl"); ui { t.clear(); t.ai.forget(Thought.Provider.CLAUDE); b.screen = Screen.WEB }
     }

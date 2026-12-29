@@ -1,0 +1,111 @@
+name: Browse42 Android
+
+# Baut Browse42 für Android, prüft es im Emulator und legt es unter einem festen Link ab:
+# .../releases/download/testversion-browse42-android/Browse42.apk
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'browse42/android/**'
+      - '.github/workflows/browse42-android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: browse42-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bau:
+    name: APK bauen
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: browse42/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      # Fester Schlüssel, damit sich neue Testversionen über alte installieren lassen. Einmal erzeugt, dann im Cache.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.browse42-signing
+          key: browse42-android-signing-v1
+      - name: Signaturschlüssel bereitlegen
+        run: |
+          dir="$HOME/.browse42-signing"; mkdir -p "$dir"
+          if [ ! -f "$dir/browse42.jks" ]; then
+            openssl rand -hex 24 > "$dir/password"
+            keytool -genkeypair -keystore "$dir/browse42.jks" -storepass "$(cat "$dir/password")" -keypass "$(cat "$dir/password")" \
+              -alias browse42 -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Browse42" -noprompt
+          fi
+          echo "::add-mask::$(cat "$dir/password")"
+          echo "BROWSE42_KEYSTORE=$dir/browse42.jks" >> "$GITHUB_ENV"
+          echo "BROWSE42_KEYSTORE_PASSWORD=$(cat "$dir/password")" >> "$GITHUB_ENV"
+      - name: Prüfen und bauen
+        env:
+          BROWSE42_BUILD: ${{ github.run_number }}
+        # Maven Central antwortet manchmal mit 429: kurz warten und noch einmal.
+        run: |
+          for i in 1 2 3; do
+            gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest && break
+            [ "$i" = 3 ] && exit 1
+            sleep $((i * 30))
+          done
+          mkdir -p "$GITHUB_WORKSPACE/apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apk/Browse42.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/apk/pruef.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$GITHUB_WORKSPACE/apk/tests.apk"
+          ls -la "$GITHUB_WORKSPACE/apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: apk, retention-days: 7 }
+
+  emulator:
+    name: Im Emulator prüfen
+    needs: bau
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: apk }
+      - name: KVM freischalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 25
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: browse42/android/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: Bildschirmfotos, path: fotos, retention-days: 14 }
+
+  testversion:
+    name: Testversion ablegen
+    needs: [bau, emulator]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: testversion-browse42-android
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="0.2.${{ github.run_number }}"
+          echo "{\"version\":\"$version\"}" > version.json
+          title="Browse42 für Android $version"; notes="Testversion aus ${GITHUB_SHA:0:7}. Automatisch gebaut und im Emulator geprüft."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+          gh release upload "$TAG" apk/Browse42.apk version.json --clobber
+          gh release edit "$TAG" --title "$title" --notes "$notes"

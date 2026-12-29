@@ -1,0 +1,8 @@
+<resources>
+    <style name="Browse42" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorAccent">#0A84FF</item>
+        <item name="android:isLightTheme">@bool/hell</item>
+    </style>
+    <bool name="hell">false</bool>
+</resources>

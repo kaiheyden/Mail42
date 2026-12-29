@@ -1,0 +1,66 @@
+package de.klug.browse42
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class LogicTest {
+    @Test fun adressenWerdenGeoeffnetAllesAndereGesucht() {
+        val open = mapOf("heise.de" to "https://heise.de/", "www.bbc.co.uk/news" to "https://www.bbc.co.uk/news", "192.168.178.1" to "http://192.168.178.1/", "192.168.1.5:8080/x" to "http://192.168.1.5:8080/x",
+            "fritz.box" to "http://fritz.box/", "localhost:3000" to "http://localhost:3000/", "http://a.de/x" to "http://a.de/x", "müller.de" to "https://xn--mller-kva.de/", " heise.de " to "https://heise.de/")
+        for ((i, u) in open) assertEquals(i, u, Urls.resolve(i, Engine.GOOGLE)!!.url)
+        for (i in listOf("wetter", "wie spät ist es", "node.js", "kai@example.de", "1.5", "javascript:alert(1)", "data:text/html,x", "site:heise.de ssd", "C++")) assertTrue(i, Urls.resolve(i, Engine.GOOGLE)!!.search)
+        assertNull(Urls.resolve("  ", Engine.GOOGLE))
+        assertTrue(Urls.resolve("heise.de", Engine.GOOGLE)!!.guessed); assertFalse(Urls.resolve("https://heise.de", Engine.GOOGLE)!!.guessed)
+    }
+    @Test fun lesbareAdressen() {
+        assertEquals("heise.de", Urls.pretty("https://www.heise.de/")); assertEquals("http://heise.de/a", Urls.pretty("http://heise.de/a"))
+        assertEquals("de.wikipedia.org/wiki/München", Urls.pretty("https://de.wikipedia.org/wiki/M%C3%BCnchen"))
+        assertFalse(Urls.pretty("https://a.de/%E2%80%AEgpj").contains('\u202e'))
+        assertEquals("müller.de", Urls.pretty("https://xn--mller-kva.de/")); assertTrue(Urls.pretty("https://xn--80ak6aa92e.com/").startsWith("xn--"))
+        assertNotEquals(Urls.site("https://eins.github.io"), Urls.site("https://zwei.github.io")); assertEquals("example.co.uk", Urls.site("https://a.b.example.co.uk/"))
+    }
+    @Test fun googlePasswortdatei() {
+        val r = Csv.passwords("\uFEFFname,url,username,password,note\r\nheise,https://www.heise.de/sso/login,kai,\"a,b\"\"c\",\r\nApp,android://abc@com.x/,kai,x,\r\nzwei,https://b.de/,,ä ö,\"eins\nzwei\"\r\n")
+        assertEquals(1, r.skipped)
+        assertEquals(listOf(Login("https://www.heise.de", "kai", "a,b\"c"), Login("https://b.de", "", "ä ö", "eins\nzwei")), r.logins)
+        assertFalse(Csv.passwords("a,b\n1,2").valid)
+    }
+    @Test fun passwoerterNurFuerDieRichtigeSeite() {
+        val all = listOf(Entry(1, "https://www.bank.de", "kai", 1), Entry(2, "https://eins.github.io", "kai", 1), Entry(3, "http://192.168.1.1", "admin", 1))
+        fun n(u: String) = Passwords.matching(all, u)
+        assertEquals(1, n("https://bank.de/login").size); assertTrue(n("https://login.bank.de/")[0].other)
+        for (u in listOf("http://bank.de/", "https://bank.de.evil.com/", "https://zwei.github.io/", "http://192.168.1.2/")) assertTrue(u, n(u).isEmpty())
+        assertEquals(1, n("http://192.168.1.1/x").size)
+    }
+    @Test fun filterregeln() {
+        val f = AdFilter.load("""
+            ||ads.example.com^
+            ||cdn.net/banner/*/img^${'$'}image,third-party
+            /adframe.${'$'}subdocument
+            -werbung-300x
+            |https://exakt.de/a.js|
+            ||nur.de^${'$'}domain=seite.de|~sub.seite.de
+            @@||ads.example.com/erlaubt.js
+            seite.de##.werbung
+            seite.de,andere.de###kasten
+            sub.seite.de#@#.werbung
+            ##.egal
+            ||weg.de^${'$'}popup
+        """.trimIndent().reader().buffered())
+        val p = "https://www.seite.de/x"; fun b(u: String, page: String = p, t: Int = AdFilter.SCRIPT) = f.blocks(u, page, t)
+        assertTrue(b("https://ads.example.com/x.js")); assertTrue(b("https://a.ads.example.com/x")); assertFalse(b("https://badads.example.com/")); assertFalse(b("https://ads.example.com/erlaubt.js"))
+        assertTrue(b("https://cdn.net/banner/5/img?x", t = AdFilter.IMAGE)); assertFalse(b("https://cdn.net/banner/5/img?x")); assertFalse(b("https://cdn.net/banner/5/img", "https://cdn.net/", AdFilter.IMAGE))
+        assertTrue(b("https://x.de/adframe.html", t = AdFilter.FRAME)); assertTrue(b("https://x.de/a-werbung-300x250.gif")); assertTrue(b("https://exakt.de/a.js")); assertFalse(b("https://exakt.de/a.js?1"))
+        assertTrue(b("https://nur.de/")); assertFalse(b("https://nur.de/", "https://sub.seite.de/")); assertFalse(b("https://nur.de/", "https://fremd.de/")); assertFalse(b("https://weg.de/"))
+        assertTrue(f.css(p).contains(".werbung{")); assertTrue(f.css("https://andere.de").contains("#kasten{")); assertFalse(f.css("https://sub.seite.de").contains(".werbung{")); assertFalse(f.css(p).contains("egal"))
+    }
+    @Test fun echteListeSchnellUndOhneFehlgriffe() {
+        val gz = java.io.File("src/main/assets/filter.txt.gz"); val t0 = System.nanoTime()
+        val f = AdFilter.load(java.util.zip.GZIPInputStream(gz.inputStream()).bufferedReader()); val load = (System.nanoTime() - t0) / 1_000_000
+        val page = "https://www.heise.de/"
+        for (u in listOf("https://securepubads.g.doubleclick.net/tag/js/gpt.js", "https://www.google-analytics.com/analytics.js", "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")) assertTrue(u, f.blocks(u, page, AdFilter.typeOf(u, "*/*")))
+        for (u in listOf("https://www.heise.de/assets/main.js", "https://fonts.gstatic.com/s/inter.woff2", "https://de.wikipedia.org/w/load.php?x=1", "https://accounts.google.com/gsi/client", "https://i.ytimg.com/vi/a/hq.jpg")) assertFalse(u, f.blocks(u, page, AdFilter.typeOf(u, "*/*")))
+        val t1 = System.nanoTime(); repeat(2000) { f.blocks("https://www.heise.de/assets/akwa/v$it/js/main.min.js?id=abc$it", page, AdFilter.SCRIPT) }
+        println("Regeln ${f.size}, laden $load ms, je Anfrage ${(System.nanoTime() - t1) / 2_000_000} µs, ohne Schlüsselwort ${f.javaClass}")
+    }
+}

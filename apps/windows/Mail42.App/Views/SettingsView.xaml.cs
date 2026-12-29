@@ -20,6 +20,7 @@ public sealed partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+        FilingHost.Children.Add(new FilingPanel());
         BuildSections();
         foreach (var f in Fonts) FontChoice.Items.Add(f);
         Load();
@@ -627,6 +628,9 @@ public sealed partial class SettingsView : UserControl
 
     /// <summary>Welcher Bereich offen ist; bleibt über das Neuaufbauen der Seite hinweg erhalten.</summary>
     private static string _openSection = "Darstellung";
+
+    /// <summary>Beim nächsten Öffnen der Einstellungen diesen Bereich aufklappen (z. B. „Anhänge ablegen“).</summary>
+    public static void OpenSection(string title) => _openSection = title;
     private readonly List<(string Title, Button Header, FontIcon Arrow, StackPanel Body)> _sectionParts = new();
 
     private static bool AllSectionsOpen => AppCore.Engine.UiState("settings_all_open") == "1";

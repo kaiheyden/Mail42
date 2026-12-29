@@ -3122,6 +3122,44 @@ try {
         }
     }
 
+    Test "Anhänge ablegen: 'Wo sollen Anhänge hin?', Ordner auf dem PC, alte Anhänge ablegen" {
+        Open-Nav "settings"
+        $section = Wait-For { Find-One (ById "Section_Anhänge ablegen") $script:Main } 10
+        if ($section -and -not (Find-One (ById "FilingEnabled") $script:Main)) { Click $section }
+        $switch = Need (Wait-For { Find-One (ById "FilingEnabled") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Automatisch ablegen'"
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        $folder = Need (Wait-For { Find-One (ById "FilingWhere_folder") $script:Main } 8) "Beim Einschalten ohne Ziel kommt die Frage 'Wo sollen Anhänge hin?' nicht"
+        foreach ($id in "FilingWhere_drive", "FilingWhere_cloud") { Need (Find-One (ById $id) $script:Main) "In der Frage fehlt die Wahl $id" | Out-Null }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "ablage-wohin.png"
+        Click $folder
+        Need (Wait-For { Find-One (ById "FilingLocalOn") $script:Main } 10) "Nach 'Ordner auf dem PC' ist kein Ordner eingetragen" | Out-Null
+        $on = (Find-One (ById "FilingEnabled") $script:Main).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+        if ($on -ne [System.Windows.Automation.ToggleState]::On) { throw "Nach der Wahl des Ordners ist 'Automatisch ablegen' nicht an" }
+        Click (Need (Find-One (ById "FilingRange0") $script:Main) "Bei 'Alte Anhänge ablegen' fehlt 'Alles'")
+        Click (Need (Wait-For { Find-One (ById "FilingScanStart") $script:Main } 5) "Bei 'Alte Anhänge ablegen' fehlt 'Durchsehen'")
+        $summary = Wait-For { Find-One (ById "FilingPlanSummary") $script:Main } 30
+        if ($summary) {
+            Start-Sleep -Milliseconds 400
+            Save-Shot "ablage-vorschau.png"
+            Click (Need (Find-One (ById "FilingScanApply") $script:Main) "In der Vorschau fehlt 'Ablegen'")
+        } else {
+            Write-Host "  Hinweis: Durchsehen fand nichts Neues (die Hintergrund-Ablage war schneller)."
+            $ok = Find-One (ById "FilingScanOk") $script:Main
+            if ($ok) { Click $ok }
+        }
+        $row = Need (Wait-For { (Find-All (ByType $Type::Button) $script:Main) | Where-Object { $_.Current.AutomationId -like "Filed*" -and $_.Current.AutomationId -notlike "FiledBadge*" } | Select-Object -First 1 } 30) "Nach dem Ablegen steht nichts unter 'Zuletzt abgelegt'"
+        $files = @(Get-ChildItem -Recurse -File (Join-Path $script:DataDir "ablage-beispiel") -ErrorAction SilentlyContinue)
+        if ($files.Count -eq 0) { throw "Im gewählten Ordner liegt nach dem Ablegen keine Datei" }
+        Write-Host "  Abgelegt: $(($files | ForEach-Object { $_.FullName.Substring((Join-Path $script:DataDir 'ablage-beispiel').Length + 1) }) -join ', ')"
+        Click $row
+        Need (Wait-For { (Find-All (ByType $Type::Button) $script:Main) | Where-Object { $_.Current.AutomationId -like "FiledUndo*" } | Select-Object -First 1 } 6) "Ein Klick auf die abgelegte Datei zeigt 'Rückgängig' nicht" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "ablage-einstellungen.png"
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach den Einstellungen erscheint die Mailliste nicht" | Out-Null
+    }
+
     Test "Die App läuft danach noch" {
         if ($app.HasExited) { throw "Mail42 hat sich während der Tests beendet (Exitcode $($app.ExitCode))" }
         Open-Row (Get-Rows)[0] | Out-Null

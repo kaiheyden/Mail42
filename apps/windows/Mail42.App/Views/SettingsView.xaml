@@ -274,6 +274,10 @@
                 </StackPanel>
             </Border>
 
+            <!-- Kai 29.12.2026: Anhänge ablegen wie unter Android (Inhalt baut Views/FilingPanel.cs). -->
+            <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Anhänge ablegen" />
+            <StackPanel x:Name="FilingHost" />
+
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Updates" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="12">

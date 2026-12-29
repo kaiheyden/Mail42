@@ -2120,6 +2120,7 @@ public sealed partial class MainWindow : Window
             }
             if (!_syncFailed) _ = NotifySuggestionAsync();
             _ = PrefetchThenIndexAsync();
+            _ = FilingService.RunAsync();
             if (!_syncFailed && report.newMessages == 0) _ = NotifyNewMailsAsync(0);
             if (!_syncFailed)
             {
@@ -2543,6 +2544,13 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Für die Startseite, die keine Seitenleiste hat.</summary>
     public void NewMail() => _ = ComposeAsync("new");
+
+    /// <summary>Einstellungen mit einem bestimmten Bereich offen, z. B. aus der Ablage-Zeile über der Liste.</summary>
+    public void OpenSettings(string section)
+    {
+        SettingsView.OpenSection(section);
+        OpenSettings();
+    }
 
     public void OpenSettings()
     {

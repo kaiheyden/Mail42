@@ -218,6 +218,21 @@
                     <TextBlock x:Name="OfflineText" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}"
                                TextTrimming="CharacterEllipsis" Text="" />
                 </StackPanel>
+                <!-- Anhänge ablegen: die eine leise Zeile, nur wenn die Ablage etwas braucht (Kai, wie Android). -->
+                <Button x:Name="FilingLine" Margin="-2,0,0,0" Padding="4,2,6,3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        AutomationProperties.AutomationId="FilingLine" Background="Transparent" BorderThickness="0" Click="FilingLine_Click" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon VerticalAlignment="Center" FontSize="13" Foreground="#58B4FF" Glyph="&#xE753;" />
+                        <TextBlock x:Name="FilingText" Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextSecondary}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#58B4FF" Text="Ansehen" />
+                    </Grid>
+                </Button>
                 <!-- Mehrere Mails markieren: kleines Handtuch vorn an jeder Mail,
                      Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
                 <StackPanel Margin="-4,-2,0,-4" Orientation="Horizontal" Spacing="2">

@@ -33,6 +33,12 @@ public sealed partial class MailView : UserControl
     public MailView()
     {
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            FilingService.Changed += ShowFilingHint;
+            ShowFilingHint();
+        };
+        Unloaded += (_, _) => FilingService.Changed -= ShowFilingHint;
         // Rechtsklick auf den Reiter „Angeheftet“: lösen, dann stehen die Mails wieder unter „Alle“.
         var unpinTab = new MenuFlyoutItem { Text = "Reiter lösen", Icon = new FontIcon { Glyph = "\uE77A" } };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(unpinTab, "ChipPinnedOff");
@@ -1657,6 +1663,16 @@ public sealed partial class MailView : UserControl
         ToolTipService.SetToolTip(OfflineLine, string.IsNullOrEmpty(text) ? null : text.Replace(" · ", "\n"));
         OfflineLine.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private void ShowFilingHint()
+    {
+        var hint = FilingService.Hint;
+        FilingText.Text = hint;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FilingLine, hint);
+        FilingLine.Visibility = Ui.Visible(hint.Length > 0);
+    }
+
+    private void FilingLine_Click(object sender, RoutedEventArgs e) => App.Window?.OpenSettings("Anhänge ablegen");
 
     public void SetBusy(bool busy)
     {

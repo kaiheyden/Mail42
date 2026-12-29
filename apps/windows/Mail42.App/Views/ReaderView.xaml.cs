@@ -26,6 +26,10 @@ public sealed partial class ReaderView : UserControl
     public ReaderView()
     {
         InitializeComponent();
+        // Wird ein Anhang abgelegt, verschoben oder zurückgenommen, zeigt die Kachel das gleich.
+        void Filed() { if (_detail is { } d) _ = ShowFiledAsync(d.id); }
+        Loaded += (_, _) => FilingService.Changed += Filed;
+        Unloaded += (_, _) => FilingService.Changed -= Filed;
         // Auch wenn der Text darunter den Klick schon verbraucht hat (Text markieren), zählt er für den Absenderblock.
         SenderBlock.AddHandler(TappedEvent, new Microsoft.UI.Xaml.Input.TappedEventHandler(SenderBlock_Tapped), true);
         ReplyButtons.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateToolbarLabels());
@@ -1185,6 +1189,7 @@ public sealed partial class ReaderView : UserControl
     private long _tilesFor;
     private readonly Dictionary<int, Image> _tilePreviews = new();
     private readonly Dictionary<int, FontIcon> _tileIcons = new();
+    private readonly Dictionary<int, Grid> _tileStages = new();
 
     /// <summary>
     /// Anhänge als kleine Kacheln wie auf Android: oben die Vorschau (Bild oder erste PDF-Seite, sonst ein Symbol),
@@ -1196,6 +1201,7 @@ public sealed partial class ReaderView : UserControl
         AttachmentList.Children.Clear();
         _tilePreviews.Clear();
         _tileIcons.Clear();
+        _tileStages.Clear();
         Attachments.Visibility = Ui.Visible(detail.attachments.Count > 0);
         var colors = ThemeService.For(ActualTheme).colors;
         var folded = !_allTiles && detail.attachments.Count > TilesShown;
@@ -1214,6 +1220,7 @@ public sealed partial class ReaderView : UserControl
             var stage = new Grid { Width = 168, Height = 92 };
             stage.Children.Add(icon);
             stage.Children.Add(preview);
+            _tileStages[index] = stage;
             var open = new Button
             {
                 Content = stage,
@@ -1290,6 +1297,76 @@ public sealed partial class ReaderView : UserControl
         }
         if (detail.attachments.Count > 0) AttachmentList.Children.Add(SaveAllButton(detail));
         _ = BuildPicturesAsync(detail);
+        _ = ShowFiledAsync(detail.id);
+    }
+
+    /// <summary>
+    /// Abgelegt-Marke oben rechts auf der Anhang-Kachel (wie Android): kleine Wolke mit Haken; ein Klick zeigt, wo die
+    /// Datei liegt, und bietet Öffnen, Woanders ablegen und Rückgängig.
+    /// </summary>
+    private async Task ShowFiledAsync(long messageId)
+    {
+        List<FiledItem> filed;
+        try
+        {
+            filed = await AppCore.Run(e => e.FilingForMessage(messageId));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Abgelegte Anhänge: " + ex.Message);
+            return;
+        }
+        if (_detail?.id != messageId) return;
+        foreach (var stage in _tileStages.Values)
+            foreach (var old in stage.Children.OfType<Button>().Where(b => b.Tag as string == "filed").ToList()) stage.Children.Remove(old);
+        var colors = ThemeService.For(ActualTheme).colors;
+        foreach (var item in filed)
+        {
+            if (!_tileStages.TryGetValue((int)item.index, out var stage)) continue;
+            var done = item.state == "done";
+            var text = done ? "Abgelegt in " + item.place
+                : item.state == "wait" ? $"Wartet auf ein Ja zum Ordner „{item.folder.Split('/')[0]}“"
+                : "Wird abgelegt in " + item.folder.Replace("/", " › ");
+            var badge = new Button
+            {
+                Tag = "filed",
+                Width = 24,
+                Height = 24,
+                MinWidth = 0,
+                MinHeight = 0,
+                Padding = new Thickness(0),
+                Margin = new Thickness(0, 6, 6, 0),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                CornerRadius = new CornerRadius(12),
+                BorderThickness = new Thickness(0),
+                Background = Ui.Brush(colors.card, 235),
+                Content = new FontIcon { Glyph = "\uE753", FontSize = 13, Foreground = Ui.Brush(done ? FilingPanel.Blue : colors.textTertiary) },
+            };
+            AutomationProperties.SetAutomationId(badge, "FiledBadge" + item.index);
+            AutomationProperties.SetName(badge, text);
+            ToolTipService.SetToolTip(badge, text);
+            var menu = new MenuFlyout();
+            menu.Items.Add(new MenuFlyoutItem { Text = text, IsEnabled = false });
+            var link = item.driveLink.Length > 0 ? item.driveLink : item.localPath;
+            if (link.Length > 0)
+            {
+                var open = new MenuFlyoutItem { Text = item.driveLink.Length > 0 ? "In Drive öffnen" : "Datei öffnen", Icon = new FontIcon { Glyph = "\uE8E5" } };
+                open.Click += (_, _) => Shell.Open(link);
+                menu.Items.Add(open);
+            }
+            var move = new MenuFlyoutItem { Text = "Woanders ablegen", Icon = new FontIcon { Glyph = "\uE8B7" } };
+            AutomationProperties.SetAutomationId(move, "FiledBadgeMove");
+            var it = item;
+            move.Click += async (_, _) => await FilingPanel.MoveAsync(XamlRoot, ActualTheme, it);
+            menu.Items.Add(move);
+            var undo = new MenuFlyoutItem { Text = "Rückgängig", Icon = new FontIcon { Glyph = "\uE7A7" } };
+            AutomationProperties.SetAutomationId(undo, "FiledBadgeUndo");
+            undo.Click += async (_, _) => await FilingPanel.UndoAsync(it);
+            menu.Items.Add(undo);
+            badge.Flyout = menu;
+            stage.Children.Add(badge);
+        }
     }
 
     /// <summary>Eine fertige Vorschau in ihre Kachel setzen; das Symbol darunter verschwindet.</summary>

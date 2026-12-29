@@ -29,7 +29,10 @@ function site() {
 }
 async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b42-')), args = [], env = {} } = {}) {
   const e = { ...process.env, BROWSE42_TEST: '1', ...env }; delete e.NODE_OPTIONS;
-  const app = await _electron.launch({ executablePath: process.env.BROWSE42_EXE || require('electron'), args: [...(process.env.BROWSE42_EXE ? [] : [ROOT]), ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : []), `--data-dir=${dir}`, ...args], env: e });
+  const app = await _electron.launch({ executablePath: process.env.BROWSE42_EXE || require('electron'), args: [...(process.env.BROWSE42_EXE ? [] : [ROOT]), ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : []),
+    // Ohne diesen Schalter fragt der Mac beim ersten Verschlüsseln nach dem Schlüsselbund, und im Test antwortet niemand.
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), `--data-dir=${dir}`, ...args], env: e });
+  process.once('exit', () => { try { app.process().kill('SIGKILL'); } catch { /* schon beendet */ } });
   const log = []; app.process().stderr.on('data', (d) => log.push(String(d)));
   const shell = await until(() => app.windows().find((p) => p.url() === 'browse42://ui/shell.html'));
   await shell.waitForFunction(() => document.querySelectorAll('.tab').length > 0);

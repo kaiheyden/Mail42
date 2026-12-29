@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/unit/*.test.js\"",
-    "test:e2e": "node --test --test-concurrency=1 \"test/e2e/*.test.js\"",
+    "test:e2e": "node --test --test-concurrency=1 --test-timeout=120000 --test-force-exit \"test/e2e/*.test.js\"",
     "dist": "electron-builder --publish never"
   },
   "dependencies": {

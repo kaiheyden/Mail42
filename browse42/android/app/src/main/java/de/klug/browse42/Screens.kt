@@ -112,7 +112,7 @@ private fun day(at: Long) = if (DateUtils.isToday(at)) "Heute" else if (DateUtil
 @Composable
 fun ClearDialog(b: Browser, close: () -> Unit) {
     var span by remember { mutableIntStateOf(0) }; var history by remember { mutableStateOf(true) }; var cookies by remember { mutableStateOf(false) }; var cache by remember { mutableStateOf(true) }
-    @Composable fun Check(text: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { set(!on) }, verticalAlignment = Alignment.CenterVertically) { Checkbox(on, set, colors = CheckboxDefaults.colors(checkedColor = c.link)); Column { T(text); if (sub != null) T(sub, size = 13.sp, color = c.muted) } }
+    @Composable fun Check(text: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { set(!on) }, verticalAlignment = Alignment.CenterVertically) { Checkbox(on, set, colors = CheckboxDefaults.colors(checkedColor = c.text, checkmarkColor = c.card)); Column { T(text); if (sub != null) T(sub, size = 13.sp, color = c.muted) } }
     Dialog42("Browserdaten löschen", close) {
         Segments(listOf("1 Stunde", "24 Stunden", "Alles"), span) { span = it }
         Check("Verlauf", null, history) { history = it }; Check("Cookies und Anmeldungen", "Immer alle. Du wirst überall abgemeldet.", cookies) { cookies = it }; Check("Zwischenspeicher", "Immer alles", cache) { cache = it }
@@ -181,7 +181,7 @@ private fun PasswordList(b: Browser, a: MainActivity) {
     }
     report?.let { r -> Dialog42(if (r.found.isNotEmpty()) "${r.found.size} von ${r.count} ändern" else if (r.offline) "Nichts gefunden" else "Alles gut", { report = null }) {
         T(if (r.offline) "Die Prüfung auf Datenlecks ging gerade nicht. Bist du online?" else (if (r.found.isEmpty()) "Keine schwachen, doppelten oder geleakten Passwörter. Keine Panik. " else "") + "Kein Passwort hat dafür dein Handy verlassen.", color = c.muted)
-        if (r.found.isNotEmpty()) Group { r.found.forEach { (e, why) -> Row42(e.host, (listOf(e.username).filter(String::isNotEmpty) + why.map { it.text }).joinToString("\n"), lead = { SiteIcon(e.origin) }, onClick = { report = null; b.newTab(e.origin, false) }) } }
+        if (r.found.isNotEmpty()) Group { r.found.forEach { (e, why) -> Row42(e.host, (listOf(e.username).filter(String::isNotEmpty) + why.map { it.text }).joinToString(" · "), lead = { SiteIcon(e.origin) }, onClick = { report = null; b.newTab(e.origin, false) }) } }
     } }
     if (add) Dialog42("Neues Passwort", { add = false }) {
         var url by remember { mutableStateOf("") }; var user by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; val target = Urls.resolve(url, b.settings.engine.value)?.takeIf { !it.search }?.url

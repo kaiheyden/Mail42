@@ -63,6 +63,8 @@ class Tab(val isPrivate: Boolean, val opener: Tab? = null, val space: String = R
     var thumb by mutableStateOf<Bitmap?>(null)
     var web by mutableStateOf<WebView?>(null)
     var state: Bundle? = null
+    /** Neues Fenster: Die erste Anfrage wurde schon mit richtiger Kennung wiederholt. */
+    @Volatile var renamed = false
     var guessed: String? = null
     /** Von einer anderen App geöffnet: Zurück führt dorthin. */
     var external = false

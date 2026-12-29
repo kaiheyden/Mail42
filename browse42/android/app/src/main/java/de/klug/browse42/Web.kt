@@ -140,6 +140,13 @@ object Web {
 
         override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
             if (r.isForMainFrame) {
+                // Die erste Anfrage eines neuen Fensters trägt noch die Kennung einer eingebetteten Ansicht, dann sperrt zum Beispiel
+                // Google die Anmeldung. Sie geht gar nicht erst hinaus, sondern gleich noch einmal mit der richtigen Kennung.
+                if (tab.opener != null && !tab.renamed && r.method == "GET" && r.requestHeaders.any { it.key.equals("User-Agent", true) && "; wv)" in it.value }) {
+                    tab.renamed = true; val from = r.requestHeaders.entries.firstOrNull { it.key.equals("Referer", true) }?.value; val to = r.url.toString()
+                    main.post { if (tab.web === view) view.loadUrl(to, if (from != null) mapOf("Referer" to from) else emptyMap()) }
+                    return WebResourceResponse("text/plain", "utf-8", 204, "Gleich", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                }
                 // Noch vor den Dateien der Seite: ab jetzt zählt und filtert der Werbeschutz für die neue Adresse.
                 val url = r.url.toString(); tab.pageUrl = url; tab.shield = b.shieldOn(url); main.post { tab.blocked = 0; tab.counting = true }
                 return null
@@ -218,8 +225,6 @@ object Web {
             val t = Tab(tab.isPrivate, tab, tab.space); val w = create(b, t) ?: return false
             b.tabs.add(b.tabs.indexOf(tab) + 1, t); t.url = "about:blank"; b.shoot(); b.select(t)
             (result.obj as WebView.WebViewTransport).webView = w; result.sendToTarget()
-            // Ein neues Fenster übernimmt die Kennung sonst nicht und verrät sich als eingebettet. Gleicher Text allein ändert nichts, darum erst leeren.
-            w.post { if (t.web === w) { w.settings.userAgentString = null; applyAgent(w, t.desktop) } }
             return true
         }
         override fun onCloseWindow(window: WebView) { if (tab.opener != null) b.close(tab) }

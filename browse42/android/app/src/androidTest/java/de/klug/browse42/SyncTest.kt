@@ -41,7 +41,7 @@ class SyncTest {
             // Anmeldecode aus der Mail: erst nach dem Tipp, nur vom passenden Absender
             fun js(code: String): String { var out: String? = null; ui { b.active!!.web!!.evaluateJavascript(code) { out = it } }; wait("Antwort der Seite") { out != null }; return out!! }
             peer("/mail?from=fremd.example&code=111111"); ui { b.load("http://10.0.2.2:10994/code") }; wait("Codeseite") { ui { b.active!!.title == "Codeseite" && !b.active!!.loading } }
-            js("c.focus()"); wait("Vorschlag") { ui { b.offer?.code == true } }; shot("code"); ui { b.fetchCode(b.offer!!) }; Thread.sleep(3000); assertEquals("\"\"", js("c.value"))
+            androidx.test.uiautomator.UiDevice.getInstance(inst).wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText")), 10_000).click(); wait("Vorschlag") { ui { b.offer?.code == true } }; shot("code"); ui { b.fetchCode(b.offer!!) }; Thread.sleep(3000); assertEquals("\"\"", js("c.value"))
             peer("/mail?from=10.0.2.2&code=482913"); wait("Code eingesetzt") { js("c.value") == "\"482913\"" }
             b.sync.leave(); assertTrue(!b.sync.on)
         }

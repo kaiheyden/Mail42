@@ -8,7 +8,7 @@ import kotlin.math.ln
  * An „Have I Been Pwned“ gehen nur die ersten 5 von 40 Zeichen des SHA-1-Werts, verglichen wird hier.
  */
 object Check {
-    enum class Why(val text: String) { LEAK("In einem Datenleck aufgetaucht. Bitte bald ändern."), WEAK("Leicht zu erraten"), TWICE("Auf mehreren Seiten gleich") }
+    enum class Why(val text: String) { LEAK("Im Datenleck, bitte ändern"), WEAK("Leicht zu erraten"), TWICE("Auf mehreren Seiten gleich") }
     class Result(val count: Int, val found: List<Pair<Entry, List<Why>>>, val offline: Boolean)
     private val common = Regex("^(passwor[td]|qwert[yz]|hallo|admin|geheim|sommer|winter|willkommen|welcome|letmein|iloveyou|schatz|abc|master|test)", RegexOption.IGNORE_CASE)
 

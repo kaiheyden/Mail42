@@ -59,3 +59,8 @@ button, #tabs, #pill, #marks > * { -webkit-app-region: no-drag; }
 #crash b { font: 600 72px Grotesk; opacity: .15; } #crash h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
 #crash .btn.main { background: #F2F2EF; color: #000; }
 #think.on { background: #1F1F1E; }
+/* Arbeitsbereich und zwei Seiten nebeneinander */
+#space { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px 0 9px; margin-right: 6px; border-radius: 14px; background: #1A1A19; color: #D8D8D4; font-size: 12px; font-weight: 600; flex: none; }
+#space:hover { background: #2A2A28; } #space i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid #A3A39E; } #space[data-k=klug] i { background: #FF9A3C; border-color: #FF9A3C; }
+.tab.beside { background: #141413; color: #D8D8D4; } .tab.paired::after { content: ""; position: absolute; left: 11px; right: 11px; bottom: 2px; height: 2px; border-radius: 1px; background: #FF9A3C; opacity: .55; } .tab.paired.on::after { opacity: 1; }
+#split { position: fixed; cursor: col-resize; touch-action: none; } #split::before { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 44px; margin: -22px 0 0 -1.5px; border-radius: 2px; background: #4A4A47; } #split:hover::before, #split:active::before { background: #FF9A3C; }

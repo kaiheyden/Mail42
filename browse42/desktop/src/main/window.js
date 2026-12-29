@@ -8,6 +8,9 @@ const { resolveInput, prettyUrl, isWeb, isInternal, searchUrl, ENGINES, hostOf }
 
 const MAC = process.platform === 'darwin';
 const UI_PRELOAD = path.join(__dirname, '../preload/ui.js');
+/** Arbeitsbereiche: getrennte Tabs, Cookies und Anmeldungen. */
+const SPACES = [{ id: 'privat', name: 'Privat' }, { id: 'klug', name: 'Klug' }];
+const GAP = 8;
 const TABS_H = 42, BAR_H = 44, BOOK_H = 32;
 
 /** Kleine Fläche über der Webseite: Vorschläge, Suche in der Seite, Rückfragen, Status. */
@@ -37,9 +40,10 @@ class Overlay {
 }
 
 class Win {
-  constructor(app, { isPrivate = false, bounds = null } = {}) {
+  constructor(app, { isPrivate = false, bounds = null, space = 'privat' } = {}) {
     this.app = app; this.isPrivate = isPrivate; this.tabs = []; this.active = null; this.closedTabs = []; this.fullscreenTab = null; this.popover = null;
-    this.session = app.sessionFor(isPrivate);
+    this.space = SPACES.some((s) => s.id === space) ? space : 'privat'; this.parked = {}; this.ratio = 0.5;
+    app.sessionFor(isPrivate); // meldet browse42:// an, bevor die Oberfläche lädt
     const area = screen.getPrimaryDisplay().workArea;
     const size = { width: Math.min(1360, area.width - 60), height: Math.min(900, area.height - 40) };
     this.win = new BrowserWindow({
@@ -66,7 +70,7 @@ class Win {
     this.win.on('close', () => { this.closing = true; app.saveSession(); });
     this.win.on('closed', () => {
       this.dead = true;
-      for (const t of this.tabs.splice(0)) t.destroy();
+      for (const t of this.allTabs()) t.destroy(); this.tabs = []; this.parked = {};
       for (const o of Object.values(this.overlays)) if (!o.view.webContents?.isDestroyed()) o.view.webContents?.close();
       this.panel.destroy();
       this.answer?.(null);
@@ -92,13 +96,73 @@ class Win {
   layout() {
     if (this.dead) return;
     const r = this.contentRect();
-    if (this.active?.view) { this.active.view.setBounds(r); this.active.view.setBorderRadius(this.fullscreenTab ? 0 : 14); }
+    for (const [t, b] of this.panes()) if (t.view) { t.view.setBounds(b); t.view.setBorderRadius(this.fullscreenTab ? 0 : 14); }
     if (this.panel.view) { const [w] = this.win.getContentSize(), side = this.panel.width(); this.panel.view.setVisible(this.panel.open && !this.fullscreenTab); if (side) this.panel.view.setBounds({ x: w - side, y: r.y, width: side, height: r.height }); }
-    if (this.overlays.find.visible) this.overlays.find.place({ x: r.width - 392, y: r.y + 6, width: 380, height: 66 });
+    const p = this.activeRect();
+    if (this.overlays.find.visible) this.overlays.find.place({ x: p.x + p.width - 392, y: p.y + 6, width: 380, height: 66 });
+  }
+  /** Sichtbare Seiten mit ihrem Platz: eine, oder zwei nebeneinander. */
+  panes() {
+    const r = this.contentRect(), a = this.active; if (!a) return [];
+    if (!a.mate || this.fullscreenTab) return [[a, r]];
+    const [left, right] = a.right ? [a.mate, a] : [a, a.mate], w = Math.round((r.width - GAP) * this.ratio);
+    return [[left, { ...r, width: w }], [right, { ...r, x: r.x + w + GAP, width: r.width - w - GAP }]];
+  }
+  activeRect() { return this.panes().find(([t]) => t === this.active)?.[1] ?? this.contentRect(); }
+
+  // ---------- Zwei Seiten nebeneinander ----------
+  join(tab, mate) {
+    if (!tab || !mate || tab === mate) return;
+    for (const t of [tab, mate]) this.split(t, false);
+    if (tab.pinned !== mate.pinned) mate.pinned = tab.pinned;
+    tab.mate = mate; mate.mate = tab; tab.right = false; mate.right = true;
+    this.tabs.splice(this.tabs.indexOf(mate), 1); this.tabs.splice(this.tabs.indexOf(tab) + 1, 0, mate);
+    this.ratio = 0.5; this.select(mate);
+  }
+  /** Trennt ein Paar. Der andere Tab bleibt offen. */
+  split(tab, show = true) {
+    const m = tab?.mate; if (!m) return;
+    tab.mate = m.mate = null; if (m !== this.active) m.view?.setVisible(false); if (tab !== this.active) tab.view?.setVisible(false);
+    if (show) { this.layout(); this.push(); this.saveSoon(); }
+  }
+  beside(tab, url) {
+    const t = this.addTab(url ? { url } : {}, { after: tab, background: true });
+    this.join(tab, t); if (!url) this.focusAddress();
+  }
+  toggleSplit() { const a = this.active; if (a?.mate) this.split(a); else if (a) this.beside(a); }
+  paneFocused(tab) {
+    if (this.active === tab || this.active?.mate !== tab) return;
+    this.active = tab; tab.lastActive = Date.now(); this.closeFind(false); this.push(); this.saveSoon();
+  }
+  setRatio(r) { this.ratio = Math.max(0.2, Math.min(0.8, Number(r) || 0.5)); this.layout(); this.push(); }
+
+  // ---------- Arbeitsbereiche ----------
+  get session() { return this.app.sessionFor(this.isPrivate, this.space); }
+  allTabs() { return [...this.tabs, ...Object.values(this.parked).flatMap((p) => p.tabs)]; }
+  otherSpaces() { return SPACES.filter((s) => s.id !== this.space); }
+  switchSpace(id, url) {
+    if (this.isPrivate || this.dead || !SPACES.some((s) => s.id === id)) return;
+    if (id !== this.space) {
+      this.closePopover(); this.overlays.suggest.hide(); this.overlays.status.hide(); this.closeFind(false); this.fullscreenTab = null;
+      this.active?.view?.setVisible(false); this.active?.mate?.view?.setVisible(false);
+      this.parked[this.space] = { tabs: this.tabs, active: this.active, closedTabs: this.closedTabs };
+      const p = this.parked[id]; delete this.parked[id];
+      this.space = id; this.tabs = p?.tabs ?? []; this.closedTabs = p?.closedTabs ?? []; this.active = null;
+      if (!url) { if (this.tabs.length) this.select(p.active || this.tabs[0]); else this.newTab(); }
+    }
+    if (url) this.addTab({ url });
+    this.push(); this.saveSoon();
+  }
+  spaceMenu() {
+    const n = (id) => (id === this.space ? this.tabs : this.parked[id]?.tabs || []).length;
+    Menu.buildFromTemplate([
+      ...SPACES.map((s) => ({ label: `${s.name}${n(s.id) ? ` (${n(s.id)} ${n(s.id) === 1 ? 'Tab' : 'Tabs'})` : ''}`, type: 'checkbox', checked: s.id === this.space, click: () => this.switchSpace(s.id) })),
+      { type: 'separator' }, { label: 'Eigene Tabs und Anmeldungen je Bereich', enabled: false },
+    ]).popup({ window: this.win });
   }
   setPageFullscreen(tab, on) {
     if (tab !== this.active) return;
-    this.fullscreenTab = on ? tab : null;
+    this.fullscreenTab = on ? tab : null; tab.mate?.view?.setVisible(!on);
     this.closePopover(); this.overlays.suggest.hide(); this.overlays.status.hide();
     this.layout(); this.push();
   }
@@ -114,6 +178,7 @@ class Win {
     if (a?.web) a.shield = this.app.shieldOn(a.url);
     this.win.setTitle(a && !this.isPrivate ? `${a.title} – Browse42` : 'Browse42');
     this.win.webContents.send('state', {
+      space: this.isPrivate ? null : SPACES.find((s) => s.id === this.space), split: this.active?.mate && !this.fullscreenTab ? this.panes().map(([t, r]) => ({ id: t.id, ...r })) : null,
       tabs: this.tabs.map((t) => t.state()), activeId: this.active?.id ?? null, active: a, isPrivate: this.isPrivate, mac: MAC,
       fullscreen: this.win.isFullScreen(), thinking: this.panel.open, bar: this.barVisible(), bookmarks: this.barVisible() ? this.app.barItems() : [],
       downloads: this.app.downloads.summary(this), engine: ENGINES[this.store.get('engine')].name, update: this.app.updateInfo ?? null,
@@ -138,9 +203,11 @@ class Win {
     return tab;
   }
   /** Tab aus der letzten Sitzung: lädt erst, wenn er angeklickt wird. */
-  addTabSleeping(t) {
-    const tab = new Tab(this, { url: t.url, title: t.title, pinned: t.pinned, nav: t.nav, icon: this.isPrivate ? '' : this.store.icon(t.url), sleep: true });
-    this.tabs.push(tab);
+  addTabSleeping(t, into = this.tabs) {
+    const tab = new Tab(this, { url: t.url, title: t.title, pinned: t.pinned, nav: t.nav, icon: this.isPrivate ? '' : this.store.icon(t.url), sleep: true, space: SPACES.some((s) => s.id === t.space) ? t.space : 'privat' });
+    const mate = t.pair && into.find((x) => x.pairId === t.pair && !x.mate); tab.pairId = t.pair; tab.right = !!t.right;
+    if (mate && mate.right !== tab.right) { tab.mate = mate; mate.mate = tab; }
+    into.push(tab);
     return tab;
   }
   newTab() { const t = this.addTab({}); this.focusAddress(); return t; }
@@ -148,13 +215,14 @@ class Win {
     if (!tab || this.dead) return;
     const old = this.active;
     this.active = tab; tab.lastActive = Date.now();
-    tab.wake();
+    tab.wake(); tab.mate?.wake();
     this.closePopover(); this.overlays.suggest.hide(); this.overlays.status.hide(); this.closeFind(false);
     if (this.fullscreenTab && this.fullscreenTab !== tab) this.fullscreenTab = null;
-    this.win.contentView.addChildView(tab.view, 0);
+    const seen = [tab, ...(tab.mate ? [tab.mate] : [])];
+    for (const t of seen) this.win.contentView.addChildView(t.view, 0);
     this.layout();
-    tab.view.setVisible(!tab.crashed);
-    if (old && old !== tab) old.view?.setVisible(false);
+    for (const t of seen) t.view.setVisible(!t.crashed);
+    for (const t of [old, old?.mate]) if (t && !seen.includes(t)) t.view?.setVisible(false);
     if (tab.url.startsWith('browse42://start')) this.focusAddress(); else tab.wc.focus();
     this.push(); this.saveSoon();
   }
@@ -171,8 +239,8 @@ class Win {
     this.removeTab(tab);
   }
   removeTab(tab) {
-    const i = this.tabs.indexOf(tab);
-    if (i < 0) return;
+    const i = this.tabs.indexOf(tab), mate = tab.mate; this.split(tab, false);
+    if (i < 0) return this.removeParked(tab);
     if (!tab.moved && (isWeb(tab.url) || isInternal(tab.url)) && !tab.url.startsWith('browse42://start')) {
       this.closedTabs.push({ ...(tab.snap || tab.snapshot()), index: i });
       if (this.closedTabs.length > 25) this.closedTabs.shift();
@@ -181,14 +249,22 @@ class Win {
     if (tab.view && !this.dead) this.win.contentView.removeChildView(tab.view);
     if (!tab.moved) tab.destroy();
     if (this.dead || this.closing) return;
-    if (!this.tabs.length) return this.win.close();
+    if (!this.tabs.length) { const other = Object.keys(this.parked).find((k) => this.parked[k].tabs.length); this.active = null; if (other) { this.switchSpace(other); delete this.parked[tab.space]; return; } return this.win.close(); }
     if (this.active === tab) {
       this.active = null;
       if (this.fullscreenTab === tab) this.fullscreenTab = null;
       const opener = tab.opener && this.tabs.includes(tab.opener) && this.tabs[i]?.opener !== tab.opener ? tab.opener : null;
-      this.select(opener || this.tabs[Math.min(i, this.tabs.length - 1)]);
+      this.select(mate || opener || this.tabs[Math.min(i, this.tabs.length - 1)]);
     }
     this.push(); this.saveSoon();
+  }
+  /** Eine Seite im gerade nicht sichtbaren Arbeitsbereich hat sich selbst geschlossen. */
+  removeParked(tab) {
+    for (const [k, p] of Object.entries(this.parked)) {
+      const i = p.tabs.indexOf(tab); if (i < 0) continue;
+      p.tabs.splice(i, 1); if (p.active === tab) p.active = p.tabs[Math.min(i, p.tabs.length - 1)] || null; if (!p.tabs.length) delete this.parked[k];
+      if (tab.view && !this.dead) this.win.contentView.removeChildView(tab.view); tab.destroy(); this.saveSoon();
+    }
   }
   reopen() {
     const t = this.closedTabs.pop();
@@ -207,7 +283,7 @@ class Win {
   neighbour(step) { const i = this.tabs.indexOf(this.active); this.select(this.tabs[(i + step + this.tabs.length) % this.tabs.length]); }
   detach(tab) {
     if (this.tabs.length < 2) return;
-    const next = this.app.openWindow({ isPrivate: this.isPrivate, urls: [], bounds: { ...this.win.getBounds(), x: this.win.getBounds().x + 40, y: this.win.getBounds().y + 40 } });
+    const next = this.app.openWindow({ isPrivate: this.isPrivate, space: this.space, urls: [], bounds: { ...this.win.getBounds(), x: this.win.getBounds().x + 40, y: this.win.getBounds().y + 40 } });
     tab.moved = true; this.removeTab(tab); tab.moved = false;
     tab.win = next; tab.opener = null; tab.pinned = false;
     next.tabs.push(tab); next.select(tab);
@@ -222,6 +298,8 @@ class Win {
       { label: 'Duplizieren', click: () => { const s = tab.snapshot(); this.addTab({ url: s.url, title: s.title, nav: s.nav, icon: tab.icon }, { index: i + 1 }); } },
       { label: tab.pinned ? 'Nicht mehr anheften' : 'Anheften', click: () => this.pin(tab) },
       { label: tab.wc?.isAudioMuted() ? 'Ton einschalten' : 'Stummschalten', enabled: !!tab.wc, click: () => { tab.wc.setAudioMuted(!tab.wc.isAudioMuted()); this.push(); } },
+      ...(tab.mate ? [{ label: 'Nebeneinander beenden', click: () => this.split(tab) }] : tab === this.active ? [{ label: 'Neue Seite daneben', click: () => this.beside(tab) }] : [{ label: 'Neben der aktuellen Seite zeigen', click: () => this.join(this.active, tab) }]),
+      ...(this.isPrivate || !isWeb(tab.url) ? [] : this.otherSpaces().map((s) => ({ label: `In ${s.name} öffnen`, click: () => this.switchSpace(s.id, tab.url) }))),
       { label: 'In neues Fenster', enabled: this.tabs.length > 1, click: () => this.detach(tab) },
       { type: 'separator' },
       { label: 'Schließen', click: () => this.closeTab(tab) },
@@ -358,9 +436,9 @@ class Win {
   showStatus(text) {
     if (this.dead || this.toasting) return;
     if (!text) return this.overlays.status.hide();
-    const r = this.contentRect();
+    const r = this.activeRect();
     this.overlays.status.send('status', { text, dark: this.app.isDark() });
-    this.overlays.status.place({ x: 4, y: r.y + r.height - 34, width: Math.min(620, r.width * 0.6), height: 32 });
+    this.overlays.status.place({ x: r.x + 4, y: r.y + r.height - 34, width: Math.min(620, r.width * 0.6), height: 32 });
     if (!this.overlays.status.visible) this.overlays.status.show(false);
   }
 
@@ -419,6 +497,8 @@ class Win {
       case 'downloads': return this.app.downloads.popover(this);
       case 'download-action': return this.app.downloads.action(this, a, b);
       case 'show-page': this.closePopover(); return this.openInternal(a);
+      case 'space-menu': return this.spaceMenu();
+      case 'ratio': return this.setRatio(a);
       case 'read': return lesen.toggle(t);
       case 'zoom-reset': return t.zoom(0);
       case 'copy-address': return clipboard.writeText(t.url);
@@ -429,4 +509,4 @@ class Win {
   saveSoon() { this.app.saveSoon(); }
 }
 
-module.exports = { Win, MAC };
+module.exports = { Win, MAC, SPACES };

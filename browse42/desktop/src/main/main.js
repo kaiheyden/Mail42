@@ -42,7 +42,7 @@ class Browser {
     this.passwordFlow = new PasswordFlow(this);
     this.downloads = new Downloads(this);
     this.sync = new Sync(this.store, safeStorage, {
-      tabs: () => this.windows.filter((w) => !w.isPrivate && !w.dead).flatMap((w) => w.tabs.map((t) => ({ url: t.url, title: t.title }))),
+      tabs: () => this.windows.filter((w) => !w.isPrivate && !w.dead).flatMap((w) => w.allTabs().map((t) => ({ url: t.url, title: t.title }))),
       opened: ({ url, from }) => { const w = this.windows.find((x) => !x.isPrivate && x === this.lastWindow) || this.windows.find((x) => !x.isPrivate && !x.dead) || this.openWindow(); w.addTab({ url }); w.win.show(); w.toast(`Von ${from} geschickt`); },
       changed: () => this.notifyPages('sync'),
     }, process.env.BROWSE42_TEST ? { tlsOptions: { rejectUnauthorized: false } } : {});
@@ -65,10 +65,11 @@ class Browser {
   argUrls(argv) { return argv.filter((a) => /^(https?|file):/i.test(a) || (/\.(html?|pdf|svg)$/i.test(a) && fs.existsSync(a))).map((a) => (/^\w+:/.test(a) && !/^[a-z]:\\/i.test(a) ? a : require('node:url').pathToFileURL(path.resolve(a)).href)); }
 
   // ---------- Sitzungen ----------
-  sessionFor(isPrivate) {
-    const key = isPrivate ? 'privat' : '';
+  /** Eigene Cookies und Anmeldungen je Arbeitsbereich. „Privat“ ist der Speicher, den es schon immer gab. */
+  sessionFor(isPrivate, space = 'privat') {
+    const key = isPrivate ? 'privat' : space === 'privat' ? '' : 'raum-' + space;
     if (this.sessions.has(key)) return this.sessions.get(key);
-    const s = isPrivate ? session.fromPartition('privat-' + Date.now()) : session.defaultSession;
+    const s = isPrivate ? session.fromPartition('privat-' + Date.now()) : key ? session.fromPartition('persist:' + key) : session.defaultSession;
     this.sessions.set(key, s);
     s.protocol.handle('browse42', (req) => this.serve(req, isPrivate));
     this.adblock.attach(s);
@@ -85,7 +86,7 @@ class Browser {
     return s;
   }
   originOf(url) { try { return new URL(url).origin; } catch { return ''; } }
-  allowed(origin, kind, isPrivate) { return (isPrivate ? this.privatePermissions?.get(origin + kind) : this.store.permission(origin, kind)) === true; }
+  allowed(origin, kind, isPrivate) { return !this.quitting && (isPrivate ? this.privatePermissions?.get(origin + kind) : this.store.permission(origin, kind)) === true; }
   async permission(wc, kind, details, isPrivate) {
     if (ALLOW.has(kind)) return true;
     const tab = this.tabsByWc.get(wc?.id);
@@ -140,12 +141,13 @@ class Browser {
   themeChanged() { for (const t of this.tabsByWc.values()) if (isInternal(t.url)) t.view?.setBackgroundColor(this.pageColor()); this.windows.forEach((w) => w.push()); }
 
   // ---------- Fenster und Sitzung ----------
-  openWindow({ isPrivate = false, urls = null, tabs = null, active = 0, bounds = null } = {}) {
-    const w = new Win(this, { isPrivate, bounds });
+  openWindow({ isPrivate = false, urls = null, tabs = null, active = 0, bounds = null, space = 'privat', actives = {} } = {}) {
+    const w = new Win(this, { isPrivate, bounds, space });
     this.windows.push(w); this.lastWindow = w;
     if (tabs?.length) {
-      const list = tabs.map((t) => w.addTabSleeping(t));
-      w.select(list[Math.min(active, list.length - 1)]);
+      const rooms = {}, list = tabs.map((t) => { const id = t.space || 'privat'; return w.addTabSleeping(t, id === w.space ? w.tabs : (rooms[id] ??= [])); });
+      for (const [id, all] of Object.entries(rooms)) w.parked[id] = { tabs: all, active: all.includes(list[actives[id]]) ? list[actives[id]] : all[0], closedTabs: [] };
+      if (!w.tabs.length) w.newTab(); else w.select(w.tabs.includes(list[active]) ? list[active] : w.tabs[0]);
     } else if (!urls) w.newTab();
     else urls.forEach((url) => w.addTab({ url }));
     return w;
@@ -170,12 +172,12 @@ class Browser {
   }
   reopenWindow() { const s = this.closedWindows.pop(); if (s) this.openWindow(s); }
   snapshot(w) {
-    const tabs = w.tabs.filter((t) => isWeb(t.url) || isInternal(t.url));
-    return { bounds: { ...w.win.getNormalBounds(), maximized: w.win.isMaximized() }, active: Math.max(0, tabs.indexOf(w.active)), tabs: tabs.map((t) => t.snapshot()) };
+    const tabs = w.allTabs().filter((t) => isWeb(t.url) || isInternal(t.url));
+    return { bounds: { ...w.win.getNormalBounds(), maximized: w.win.isMaximized() }, space: w.space, actives: Object.fromEntries(Object.entries(w.parked).map(([k, p]) => [k, tabs.indexOf(p.active)])), active: Math.max(0, tabs.indexOf(w.active)), tabs: tabs.map((t) => t.snapshot()) };
   }
   saveSoon() { this.saveTimer ??= setTimeout(() => { this.saveTimer = null; this.saveSession(); }, 1500); }
   saveSession() {
-    const open = this.windows.filter((w) => !w.isPrivate && !w.dead && w.tabs.length);
+    const open = this.windows.filter((w) => !w.isPrivate && !w.dead && w.allTabs().length);
     for (const w of open) w.lastSnap = this.snapshot(w);
     this.sync.tabsChanged();
     if (this.quitting) return; // Stand vom Beginn des Beendens behalten
@@ -379,6 +381,7 @@ class Browser {
       show('In Seite suchen …', key + '+F', () => w.openFind(), { enabled: !!t?.wc }),
       show('Drucken …', key + '+P', () => t.wc.print(), { enabled: web }),
       { label: 'Als PDF sichern …', enabled: web, click: () => this.savePdf(t) },
+      show(t?.mate ? 'Nebeneinander beenden' : 'Zwei Seiten nebeneinander', key + '+Shift+S', () => w.toggleSplit()),
       this.mailEntry(w, t),
       this.sendEntry(w, t),
       { type: 'separator' },
@@ -418,6 +421,7 @@ class Browser {
       { label: 'Lesezeichen', submenu: [item('Seite merken', 'CmdOrCtrl+D', () => w() && this.toggleBookmark(w())), item('Lesezeichen verwalten', MAC ? 'Cmd+Alt+B' : 'Ctrl+Shift+O', () => w()?.openInternal('lesezeichen'))] },
       { label: 'Fenster', role: MAC ? 'windowMenu' : undefined, submenu: [
         { role: 'minimize', label: 'Im Dock ablegen' }, { role: 'zoom', label: 'Zoomen' }, { type: 'separator' },
+        item('Arbeitsbereich wechseln', 'CmdOrCtrl+Shift+K', () => { const x = w(); if (x) x.switchSpace(x.otherSpaces()[0].id); }), item('Zwei Seiten nebeneinander', 'CmdOrCtrl+Shift+S', () => w()?.toggleSplit()), { type: 'separator' },
         item('Nächster Tab', 'Ctrl+Tab', () => w()?.neighbour(1)), item('Vorheriger Tab', 'Ctrl+Shift+Tab', () => w()?.neighbour(-1)),
         ...(MAC ? [hidden('Cmd+Shift+]', () => w()?.neighbour(1)), hidden('Cmd+Shift+[', () => w()?.neighbour(-1)), hidden('Cmd+Alt+Right', () => w()?.neighbour(1)), hidden('Cmd+Alt+Left', () => w()?.neighbour(-1))] : [hidden('Ctrl+PageDown', () => w()?.neighbour(1)), hidden('Ctrl+PageUp', () => w()?.neighbour(-1))]),
         ...Array.from({ length: 9 }, (_x, i) => hidden(`CmdOrCtrl+${i + 1}`, () => { const x = w(); if (x) x.select(i === 8 ? x.tabs[x.tabs.length - 1] : x.tabs[i]); })),
@@ -443,7 +447,7 @@ else {
   });
   // Electron zeigt bei einem unerwarteten Fehler sonst ein Fenster und wartet, auch mitten im Beenden.
   process.on('uncaughtException', (e) => { console.error('Unerwarteter Fehler:', e?.stack || e); });
-  app.on('will-quit', () => { browser.quitting = true; setTimeout(() => app.exit(0), 3000); if (browser.running) { browser.sync.stop(); browser.sessionFor(false).cookies.flushStore().catch(() => {}); browser.store.close(); } });
+  app.on('will-quit', () => { browser.quitting = true; setTimeout(() => app.exit(0), 3000); if (browser.running) { browser.sync.stop(); for (const s of browser.sessions.values()) s.cookies.flushStore().catch(() => {}); browser.store.close(); } });
   app.on('certificate-error', (e, wc, url, error, cert, cb, isMain) => { e.preventDefault(); if (!isMain) return cb(browser.certExceptions.get(hostOf(url)) === cert.fingerprint); browser.certificateError(wc, url, error, cert).then(cb, () => cb(false)); });
   app.on('login', (e, wc, _details, auth, cb) => {
     const tab = browser.tabsByWc.get(wc?.id); if (!tab) return;

@@ -2,6 +2,7 @@
 // Was die eigenen Seiten (Startseite, Verlauf, Einstellungen …) dürfen. Jeder Aufruf kommt geprüft aus main.js.
 const fs = require('node:fs');
 const { app, dialog, systemPreferences, clipboard, safeStorage } = require('electron');
+const { SPACES } = require('./window');
 const { ENGINES, isWeb, prettyUrl, resolveInput } = require('./urls');
 
 const str = (v, max = 4000) => String(v ?? '').slice(0, max);
@@ -46,10 +47,8 @@ function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, 
     history: (_t, q, before) => b.store.history(str(q, 200), before),
     deleteVisit: (_t, id) => b.store.deleteVisit(id),
     clear: async (t, { history, cookies, cache, hours }) => {
-      const s = b.sessionFor(t.win.isPrivate);
       if (history) { b.store.clearHistory(hours ? Date.now() - hours * 36e5 : 0); if (!hours) b.store.clearDownloads(); }
-      if (cookies) await s.clearStorageData();
-      if (cache) await s.clearCache();
+      for (const s of t.win.isPrivate ? [b.sessionFor(true)] : SPACES.map((x) => b.sessionFor(false, x.id))) { if (cookies) await s.clearStorageData(); if (cache) await s.clearCache(); }
       b.bm = null; b.windows.forEach((w) => w.push());
     },
 

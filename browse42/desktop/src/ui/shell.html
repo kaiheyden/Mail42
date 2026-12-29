@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="browse42://ui/base.css"><link rel="stylesheet" href="browse42://ui/shell.css"><link rel="stylesheet" href="browse42://ui/zeichen.css"></head>
 <body>
 <header>
-  <div id="strip"><div id="tabs" role="tablist"></div><button id="plus" class="tool" title="Neuer Tab" aria-label="Neuer Tab"></button><div id="drag"></div></div>
+  <div id="strip"><button id="space" title="Arbeitsbereich wechseln" hidden></button><div id="tabs" role="tablist"></div><button id="plus" class="tool" title="Neuer Tab" aria-label="Neuer Tab"></button><div id="drag"></div></div>
   <div id="bar">
     <button id="back" class="tool" title="Zurück" aria-label="Zurück"></button><button id="forward" class="tool" title="Vor" aria-label="Vor"></button><button id="reload" class="tool" title="Neu laden" aria-label="Neu laden"></button>
     <div id="pill">
@@ -17,6 +17,7 @@
   <div id="marks" hidden></div>
   <div id="line"></div>
 </header>
+<div id="split" title="Breite ändern" hidden></div>
 <main id="crash" hidden><b>42</b><h1>Diese Seite ist abgestürzt</h1><button class="btn main" id="revive">Neu laden</button></main>
 <script src="browse42://ui/lib.js"></script><script src="browse42://ui/shell.js"></script>
 </body></html>

@@ -10,10 +10,10 @@ const INTERNAL_TITLES = { start: 'Neuer Tab', verlauf: 'Verlauf', lesezeichen: '
 
 class Tab {
   /** `source` ist gesetzt, wenn eine Seite das Fenster selbst geöffnet hat (window.open): dann übernimmt der Tab deren webContents. */
-  constructor(win, { url = 'browse42://start/', title = '', icon = '', pinned = false, nav = null, opener = null, source = null, sleep = false } = {}) {
+  constructor(win, { url = 'browse42://start/', title = '', icon = '', pinned = false, nav = null, opener = null, source = null, sleep = false, space = win.space } = {}) {
     this.id = nextId++;
     this.win = win; this.url = url; this.title = title || INTERNAL_TITLES[hostOf(url)] || ''; this.icon = icon; this.pinned = pinned;
-    this.nav = nav; this.opener = opener;
+    this.nav = nav; this.opener = opener; this.space = space; this.mate = null; this.right = false;
     this.loading = false; this.audible = false; this.blocked = 0; this.crashed = false; this.failed = null; this.typed = false; this.lastActive = Date.now();
     this.view = null;
     if (source) this.create(source);
@@ -21,6 +21,7 @@ class Tab {
   }
   get app() { return this.win.app; }
   get store() { return this.app.store; }
+  get session() { return this.app.sessionFor(this.win.isPrivate, this.space); }
   get wc() { return this.view && !this.view.webContents?.isDestroyed() ? this.view.webContents : null; }
 
   wake() {
@@ -33,7 +34,7 @@ class Tab {
   }
   create(source) {
     const webPreferences = {
-      session: this.win.session, preload: path.join(__dirname, '../preload/page.js'),
+      session: this.session, preload: path.join(__dirname, '../preload/page.js'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true, scrollBounce: true,
       spellcheck: this.store.get('spellcheck'), safeDialogs: true, focusOnNavigation: false,
     };
@@ -108,7 +109,7 @@ class Tab {
       win().push();
     });
     wc.on('audio-state-changed', (e) => { this.audible = e.audible; win().push(); });
-    wc.on('focus', () => win().contentFocused());
+    wc.on('focus', () => { win().paneFocused(this); win().contentFocused(); });
     wc.on('enter-html-full-screen', () => win().setPageFullscreen(this, true));
     wc.on('leave-html-full-screen', () => win().setPageFullscreen(this, false));
     wc.on('found-in-page', (_e, r) => win().overlays.find.send('found', { n: r.activeMatchOrdinal, of: r.matches }));
@@ -133,11 +134,12 @@ class Tab {
     wc.on('will-frame-navigate', guard);
     wc.on('will-redirect', guard);
     wc.setWindowOpenHandler((d) => {
+      if (this.space !== this.win.space) return { action: 'deny' }; // Tab im anderen Arbeitsbereich, gerade nicht zu sehen
       if (isInternal(d.url) && !isInternal(wc.getURL())) return { action: 'deny' };
       if (!/^(https?|about|blob|data|browse42):/i.test(d.url) && d.url) { this.app.openExternal(this, d.url); return { action: 'deny' }; }
       return {
         action: 'allow', outlivesOpener: true,
-        overrideBrowserWindowOptions: { webPreferences: { session: this.win.session, preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true, focusOnNavigation: false } },
+        overrideBrowserWindowOptions: { webPreferences: { session: this.session, preload: path.join(__dirname, '../preload/page.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true, focusOnNavigation: false } },
         createWindow: (options) => {
           const tab = this.win.addTab({ url: d.url || 'about:blank', source: options, opener: this }, { background: d.disposition === 'background-tab', after: this });
           return tab.wc;
@@ -158,7 +160,7 @@ class Tab {
     try {
       let data = pick;
       if (!pick.startsWith('data:image/')) {
-        const res = await this.win.session.fetch(pick, { signal: AbortSignal.timeout(8000) });
+        const res = await this.session.fetch(pick, { signal: AbortSignal.timeout(8000) });
         const type = (res.headers.get('content-type') || '').split(';')[0];
         const buf = Buffer.from(await res.arrayBuffer());
         if (!res.ok || !buf.length || buf.length > 150000 || !/^image\/|octet-stream/.test(type)) return;
@@ -184,17 +186,19 @@ class Tab {
       id: this.id, url: this.url, pretty: prettyUrl(this.url), title: this.title || prettyUrl(this.url) || 'Neuer Tab', icon: this.icon, pinned: this.pinned,
       loading: this.loading, audible: this.audible, muted: this.wc?.isAudioMuted() ?? false, internal: isInternal(this.url), start: this.url.startsWith('browse42://start'),
       back: !this.restoring && (nav?.canGoBack() ?? false), forward: !this.restoring && (nav?.canGoForward() ?? false), blocked: this.blocked, readable: !!this.readable, reading: !!this.reading, crashed: this.crashed,
-      zoom: Math.round((this.wc?.getZoomFactor() ?? 1) * 100), secure: /^https:/.test(this.url) && !this.failed && !this.app.certExceptions.has(hostOf(this.url)), web: isWeb(this.url), failed: !!this.failed,
+      mate: this.mate?.id ?? null, zoom: Math.round((this.wc?.getZoomFactor() ?? 1) * 100), secure: /^https:/.test(this.url) && !this.failed && !this.app.certExceptions.has(hostOf(this.url)), web: isWeb(this.url), failed: !!this.failed,
     };
   }
+  /** Arbeitsbereich und, bei zwei Seiten nebeneinander, das gemeinsame Kennzeichen des Paars. */
+  place() { return { space: this.space, ...(this.mate ? { pair: Math.min(this.id, this.mate.id), right: this.right } : {}) }; }
   snapshot() {
     const url = this.url;
     if (this.wc && !this.failed && !this.restoring) {
       const h = this.wc.navigationHistory;
       const all = h.getAllEntries(), i = h.getActiveIndex(), from = Math.max(0, i - 10);
-      return { url, title: this.title, pinned: this.pinned, nav: { index: i - from, entries: all.slice(from, i + 11).map(({ url: u, title, pageState }) => ({ url: u, title, ...(pageState && pageState.length < 20000 ? { pageState } : {}) })) } };
+      return { url, title: this.title, pinned: this.pinned, ...this.place(), nav: { index: i - from, entries: all.slice(from, i + 11).map(({ url: u, title, pageState }) => ({ url: u, title, ...(pageState && pageState.length < 20000 ? { pageState } : {}) })) } };
     }
-    return { url, title: this.title, pinned: this.pinned, nav: this.nav };
+    return { url, title: this.title, pinned: this.pinned, ...this.place(), nav: this.nav };
   }
   contextMenu(p) {
     const wc = this.wc, win = this.win, items = [];
@@ -204,7 +208,9 @@ class Tab {
       const web = isWeb(p.linkURL);
       if (web) {
         add('Link in neuem Tab öffnen', () => win.addTab({ url: p.linkURL }, { background: true, after: this }));
-        add('Link in neuem Fenster öffnen', () => this.app.openWindow({ isPrivate: win.isPrivate, urls: [p.linkURL] }));
+        add('Link daneben öffnen', () => win.beside(this, p.linkURL));
+        add('Link in neuem Fenster öffnen', () => this.app.openWindow({ isPrivate: win.isPrivate, urls: [p.linkURL], space: win.space }));
+        if (!win.isPrivate) for (const s of win.otherSpaces()) add(`Link in ${s.name} öffnen`, () => win.switchSpace(s.id, p.linkURL));
         if (!win.isPrivate) add('Link in privatem Fenster öffnen', () => this.app.openWindow({ isPrivate: true, urls: [p.linkURL] }));
         add('Link sichern', () => wc.downloadURL(p.linkURL));
       }
@@ -220,7 +226,7 @@ class Tab {
     }
     if (p.misspelledWord) {
       for (const w of p.dictionarySuggestions.slice(0, 5)) add(w, () => wc.replaceMisspelling(w));
-      add('Zum Wörterbuch hinzufügen', () => win.session.addWordToSpellCheckerDictionary(p.misspelledWord));
+      add('Zum Wörterbuch hinzufügen', () => this.session.addWordToSpellCheckerDictionary(p.misspelledWord));
       sep();
     }
     const text = p.selectionText.trim();

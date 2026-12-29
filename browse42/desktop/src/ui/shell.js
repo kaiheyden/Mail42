@@ -49,7 +49,7 @@ function drawTabs() {
     seen.add(t.id);
     let el = nodes.get(t.id);
     if (!el) nodes.set(t.id, (el = tabNode(t)));
-    el.classList.toggle('on', t.id === S.activeId); el.classList.toggle('pinned', t.pinned);
+    el.classList.toggle('on', t.id === S.activeId); el.classList.toggle('beside', t.mate != null && t.mate === S.activeId); el.classList.toggle('paired', t.mate != null); el.classList.toggle('pinned', t.pinned);
     el.setAttribute('aria-selected', t.id === S.activeId); el.title = t.title;
     const key = t.loading ? 'spin' : t.start ? 'start' : t.icon || 'globe';
     if (el.dataset.key !== key) { el.dataset.key = key; el.firstChild.replaceChildren(t.loading ? h('div.spin') : t.start ? icon('home') : fav(t.icon)); }
@@ -133,6 +133,8 @@ window.ui.on('state', (s) => {
   document.body.className = `${s.mac ? 'mac' : 'win'}${s.fullscreen ? ' full' : ''}${s.isPrivate ? ' secret' : ''}`;
   $('think').classList.toggle('on', s.thinking); $('private').hidden = !s.isPrivate;
   $('menu').classList.toggle('news', !!s.update);
+  $('space').hidden = !s.space; if (s.space && $('space').dataset.k !== s.space.id) { $('space').dataset.k = s.space.id; $('space').replaceChildren(h('i'), s.space.name); }
+  $('split').hidden = !s.split; if (s.split) { const [l, r] = s.split; Object.assign($('split').style, { left: `${l.x + l.width}px`, width: `${r.x - l.x - l.width}px`, top: `${l.y}px`, height: `${l.height}px` }); }
   if (switched && editing && document.activeElement !== $('address')) stopEdit();
   drawTabs(); drawBar(); drawMarks(); drawDownloads();
 });
@@ -150,6 +152,10 @@ $('reload').onclick = (e) => cmd('reload', e.shiftKey);
 $('menu').onclick = () => cmd('menu');
 $('site').onclick = () => (S.active?.web ? cmd('site-info') : focusAddress());
 $('star').onclick = () => cmd('bookmark');
+$('space').onclick = () => cmd('space-menu');
+$('split').onpointerdown = (e) => $('split').setPointerCapture(e.pointerId);
+$('split').onpointermove = (e) => { if (!$('split').hasPointerCapture(e.pointerId) || !S.split) return; const [l, r] = S.split; cmd('ratio', (e.clientX - l.x - 4) / (r.x + r.width - l.x - 8)); };
+$('split').ondblclick = () => cmd('ratio', 0.5);
 $('read').onclick = () => cmd('read');
 $('zoom').onclick = () => cmd('zoom-reset');
 $('think').onclick = () => cmd('ai', 'toggle');

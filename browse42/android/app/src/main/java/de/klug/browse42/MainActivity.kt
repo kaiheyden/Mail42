@@ -19,7 +19,6 @@ import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
 import android.view.WindowManager
-import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.activity.ComponentActivity
@@ -115,7 +114,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); b.awake(); b.tabs.forEach { it.web?.onResume() }; b.active?.web?.resumeTimers() }
     override fun onStop() { super.onStop(); b.shoot(); b.tabs.forEach { it.web?.onPause() }; b.active?.web?.pauseTimers(); b.save()
-        if (Web.activity === this) b.rest(); CookieManager.getInstance().flush(); unlockedUntil = 0 }
+        if (Web.activity === this) b.rest(); Web.flush(); unlockedUntil = 0 }
     override fun onDestroy() {
         unregisterReceiver(downloaded)
         if (Web.activity === this) { b.asks.toList().forEach { it.cancel() }; b.asks.clear(); b.fullscreen = null; files?.onReceiveValue(null); b.sleepAll(); Web.activity = null }

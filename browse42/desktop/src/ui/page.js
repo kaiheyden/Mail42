@@ -30,7 +30,7 @@ let editTiles = false;
 async function start() {
   document.title = 'Neuer Tab';
   if (info.isPrivate) {
-    app.replaceChildren(h('div.start', {}, h('div.mark', {}, '42'), h('div.word', {}, 'PRIVAT'), askBox(), h('p.secret-note', {}, 'Verlauf, Cookies und Eingaben verschwinden, wenn du das letzte private Fenster schließt. Downloads und Lesezeichen bleiben. Dein Internetanbieter und die Webseiten sehen dich trotzdem.')));
+    app.replaceChildren(h('div.start', {}, h('div.mark', {}, '42'), h('div.word', {}, 'INKOGNITO'), askBox(), h('p.secret-note', {}, 'Verlauf, Cookies und Eingaben verschwinden, wenn du das letzte Inkognito-Fenster schließt. Downloads und Lesezeichen bleiben. Dein Internetanbieter und die Webseiten sehen dich trotzdem.')));
     return;
   }
   const tiles = await call('tiles');
@@ -193,7 +193,7 @@ async function geraete() {
     };
     draw();
     return app.replaceChildren(h('div.wrap.narrow', {}, head('Geräte'), h('p.lead', {}, 'Deine Tabs und dein Verlauf auf allen Geräten. Browse42 legt dafür in deinem Postfach den Ordner „Browse42“ an. Alles darin ist verschlüsselt, auch dein Mail-Anbieter kann es nicht lesen.'),
-      h('div.group.pad', {}, h('div.col', {}, seg, input('mail', 'E-Mail-Adresse', { type: 'email' }), input('pass', 'Passwort des Postfachs', { type: 'password' }), code, more, err, h('div', {}, btn))), h('p.lead.small', {}, 'Private Fenster und Passwörter werden nie abgeglichen.')));
+      h('div.group.pad', {}, h('div.col', {}, seg, input('mail', 'E-Mail-Adresse', { type: 'email' }), input('pass', 'Passwort des Postfachs', { type: 'password' }), code, more, err, h('div', {}, btn))), h('p.lead.small', {}, 'Inkognito-Fenster und Passwörter werden nie abgeglichen.')));
   }
   const state = { da: 'Verbunden', verbindet: 'Verbindet …', weg: s.error, passwort: 'Das Passwort des Postfachs stimmt nicht mehr. Bitte neu einrichten.' }[s.state] || '';
   const keep = scrollY, isOpen = new Set([...document.querySelectorAll('details.dev:not([open])')].map((d) => d.dataset.id));
@@ -226,7 +226,7 @@ async function einstellungen() {
     group('Aussehen', seg('theme', 'Farben', [['system', 'Wie System'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]), seg('homeMode', 'Startseite', [['panik', 'Panik'], ['serioes', 'Seriös']], 'Panik: mit kleinen Späßen'), sw('bookmarksBar', 'Lesezeichenleiste')),
     group('Start und Suche', seg('startup', 'Beim Öffnen', [['restore', 'Letzte Tabs'], ['start', 'Startseite']]),
       row('Suchmaschine', '', h('select.pick', { onchange: (e) => call('set', 'engine', e.target.value) }, info.engines.map((e) => h('option', { value: e.id, selected: e.id === s.engine }, e.name)))),
-      sw('suggest', 'Suchvorschläge', 'Schickt beim Tippen Buchstaben an die Suchmaschine. Nie im privaten Fenster.'),
+      sw('suggest', 'Suchvorschläge', 'Schickt beim Tippen Buchstaben an die Suchmaschine. Nie im Inkognito-Fenster.'),
       row('Standardbrowser', info.isDefault ? 'Browse42 öffnet deine Links.' : '', info.isDefault ? null : h('button.btn', { onclick: async () => { await call('makeDefault'); setTimeout(refresh, 1500); } }, 'Zum Standard machen'))),
     group('Schutz', sw('adblock', 'Werbung und Tracker blockieren'), sw('cookieBanner', 'Cookie-Banner automatisch ablehnen', 'Stimmt niemals zu. Manche Banner lassen sich nicht ablehnen, die bleiben stehen.'), s.adblockOff.map((x) => gone(x, 'Schutz hier aus', () => call('removeException', 'adblockOff', x))), perms.map((p) => gone(p.origin.replace(/^https?:\/\//, ''), `${p.allow ? 'Darf' : 'Darf nicht'}: ${p.label}`, () => call('removePermission', p.origin, p.kind))),
       row('Browserdaten', 'Verlauf, Cookies und Zwischenspeicher', h('button.btn', { onclick: clearData }, 'Löschen …'))),

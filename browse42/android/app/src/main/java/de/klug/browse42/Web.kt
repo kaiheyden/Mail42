@@ -50,7 +50,12 @@ object Web {
         val name = privateProfile ?: return; privateProfile = null
         runCatching { ProfileStore.getInstance().getProfile(name)?.apply { cookieManager.removeAllCookies(null); webStorage.deleteAllData(); geolocationPermissions.clearAll() } }
     }
-    fun cookies(tab: Tab): CookieManager = if (tab.isPrivate) runCatching { ProfileStore.getInstance().getProfile(privateProfile!!)!!.cookieManager }.getOrElse { CookieManager.getInstance() } else CookieManager.getInstance()
+    private fun profile(tab: Tab) = if (tab.isPrivate) privateProfile else if (tab.space == Raum.KLUG) KLUG else null
+    fun cookies(tab: Tab): CookieManager = profile(tab)?.let { n -> runCatching { ProfileStore.getInstance().getProfile(n)!!.cookieManager }.getOrNull() } ?: CookieManager.getInstance()
+    private const val KLUG = "raum-klug"
+    private fun klug() = if (privateSupported) runCatching { ProfileStore.getInstance().getProfile(KLUG) }.getOrNull() else null
+    fun clearKlug() { klug()?.apply { cookieManager.removeAllCookies(null); cookieManager.flush(); webStorage.deleteAllData() } }
+    fun flush() { CookieManager.getInstance().flush(); klug()?.cookieManager?.flush() }
 
     fun wake(b: Browser, tab: Tab) {
         val w = create(b, tab) ?: return
@@ -77,13 +82,14 @@ object Web {
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(b: Browser, tab: Tab): WebView? {
         val a = activity ?: return null
-        if (tab.isPrivate && !privateSupported) { b.say("Private Tabs brauchen eine neuere Android-WebView aus dem Play Store."); return null }
+        if (tab.group != Raum.PRIVAT && !privateSupported) { b.say("${if (tab.isPrivate) "Inkognito-Tabs brauchen" else "Der Bereich Klug braucht"} eine neuere Android-WebView aus dem Play Store."); return null }
         val far = 90 * a.resources.displayMetrics.density
         val w = PageView(a, { tab.pull = (it / far).coerceAtMost(1.3f) }) { if (it > far) b.reload(tab); tab.pull = 0f }
         if (tab.isPrivate) {
             val name = privateProfile ?: "privat-${System.currentTimeMillis()}".also { privateProfile = it; ProfileStore.getInstance().getOrCreateProfile(it) }
             WebViewCompat.setProfile(w, name)
         }
+        if (!tab.isPrivate && tab.space == Raum.KLUG) { ProfileStore.getInstance().getOrCreateProfile(KLUG); WebViewCompat.setProfile(w, KLUG) }
         w.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         w.isVerticalScrollBarEnabled = true; w.isHorizontalScrollBarEnabled = false
         w.settings.apply {
@@ -208,7 +214,7 @@ object Web {
         }
         override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, result: Message): Boolean {
             if (!gesture) { b.say("Fenster blockiert"); return false }
-            val t = Tab(tab.isPrivate, tab); val w = create(b, t) ?: return false
+            val t = Tab(tab.isPrivate, tab, tab.space); val w = create(b, t) ?: return false
             b.tabs.add(b.tabs.indexOf(tab) + 1, t); t.url = "about:blank"; b.shoot(); b.select(t)
             (result.obj as WebView.WebViewTransport).webView = w; result.sendToTarget(); return true
         }

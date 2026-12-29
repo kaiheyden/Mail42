@@ -286,7 +286,7 @@ class Browser {
     const b = this.bookmarkList().find((x) => x.id === id); if (!b) return;
     Menu.buildFromTemplate([
       { label: 'In neuem Tab öffnen', click: () => w.addTab({ url: b.url }, { background: true, after: w.active }) },
-      { label: 'In privatem Fenster öffnen', click: () => this.openWindow({ isPrivate: true, urls: [b.url] }) },
+      { label: 'In Inkognito-Fenster öffnen', click: () => this.openWindow({ isPrivate: true, urls: [b.url] }) },
       { label: 'Adresse kopieren', click: () => clipboard.writeText(b.url) }, { type: 'separator' },
       { label: 'Löschen', click: () => { this.store.removeBookmark(id); this.bookmarksChanged(); } },
       { label: 'Lesezeichen verwalten', click: () => w.openInternal('lesezeichen') },
@@ -367,7 +367,7 @@ class Browser {
       ...(this.updateInfo ? [{ label: `Neue Version ${this.updateInfo.version} laden`, click: () => this.openUpdate() }, { type: 'separator' }] : []),
       show('Neuer Tab', key + '+T', () => w.newTab()),
       show('Neues Fenster', key + '+N', () => this.openWindow()),
-      show('Neues privates Fenster', key + '+Shift+N', () => this.openWindow({ isPrivate: true })),
+      show('Neues Inkognito-Fenster', key + '+Shift+N', () => this.openWindow({ isPrivate: true })),
       { type: 'separator' },
       show('Verlauf', MAC ? 'Cmd+Y' : 'Ctrl+H', () => w.openInternal('verlauf')),
       show('Lesezeichen', MAC ? 'Cmd+Alt+B' : 'Ctrl+Shift+O', () => w.openInternal('lesezeichen')),
@@ -402,7 +402,7 @@ class Browser {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...(MAC ? [{ label: 'Browse42', submenu: [{ role: 'about', label: 'Über Browse42' }, item('Einstellungen …', 'Cmd+,', () => (w() || this.openWindow()).openInternal('einstellungen')), { type: 'separator' }, { role: 'services', label: 'Dienste' }, { type: 'separator' }, { role: 'hide', label: 'Browse42 ausblenden' }, { role: 'hideOthers', label: 'Andere ausblenden' }, { role: 'unhide', label: 'Alle einblenden' }, { type: 'separator' }, { role: 'quit', label: 'Browse42 beenden' }] }] : []),
       { label: 'Ablage', submenu: [
-        item('Neuer Tab', 'CmdOrCtrl+T', () => (w() ? w().newTab() : this.openWindow())), item('Neues Fenster', 'CmdOrCtrl+N', () => this.openWindow()), item('Neues privates Fenster', 'CmdOrCtrl+Shift+N', () => this.openWindow({ isPrivate: true })),
+        item('Neuer Tab', 'CmdOrCtrl+T', () => (w() ? w().newTab() : this.openWindow())), item('Neues Fenster', 'CmdOrCtrl+N', () => this.openWindow()), item('Neues Inkognito-Fenster', 'CmdOrCtrl+Shift+N', () => this.openWindow({ isPrivate: true })),
         item('Geschlossenen Tab öffnen', 'CmdOrCtrl+Shift+T', () => (w() ? w().reopen() : this.reopenWindow())), { type: 'separator' },
         item('Adresse eingeben', 'CmdOrCtrl+L', () => w()?.focusAddress()), item('Tab schließen', 'CmdOrCtrl+W', () => w()?.closeTab(t())), item('Fenster schließen', 'CmdOrCtrl+Shift+W', () => w()?.win.close()), { type: 'separator' },
         { label: 'Als PDF sichern …', click: () => t() && this.savePdf(t()) }, { label: 'PDF als Entwurf in Mail42', click: () => isWeb(t()?.url) && (this.sync.on ? this.mailDraft(t(), true) : w().openInternal('geraete')) }, item('Drucken …', 'CmdOrCtrl+P', () => t()?.wc?.print()),

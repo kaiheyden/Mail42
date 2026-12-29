@@ -122,6 +122,18 @@ class SurfTest {
         ui { b.newTab(isPrivate = true) }; open("/zwei", "Seite zwei"); assertTrue(js("document.cookie").contains("x=1")); assertTrue(ui { b.store.history().isEmpty() })
         ui { b.newTab(url("/eins"), false) }; waitFor("eins") { b.active!!.title == "Seite eins" }; assertEquals("Cookie darf nicht herüberkommen", "\"\"", js("document.cookie")); ui { b.closePrivate() }; assertTrue(ui { b.tabs.none { it.isPrivate } })
     }
+    @Test fun arbeitsbereiche() {
+        assumeTrue("WebView zu alt für Arbeitsbereiche", Web.privateSupported)
+        open("/zwei", "Seite zwei"); assertTrue(js("document.cookie").contains("x=1")); val first = ui { b.active!! }
+        ui { b.enter(Raum.KLUG) }; assertEquals(Raum.KLUG, ui { b.active!!.space }); shot("klug-start")
+        open("/eins", "Seite eins"); assertEquals("Anmeldungen bleiben getrennt", "\"\"", js("document.cookie")); val second = ui { b.active!! }
+        tap("n"); waitFor("neues Fenster") { b.active !== second && b.active!!.title == "Seite zwei" }; assertEquals(Raum.KLUG, ui { b.active!!.space })
+        ui { b.shoot(); b.screen = Screen.TABS }; shot("klug-tabs")
+        ui { b.save() }; waitFor("gemerkt") { b.store.tabs().count { it.space == Raum.KLUG } == 2 && b.store.tabs().any { it.space == Raum.PRIVAT } }
+        ui { b.enter(Raum.PRIVAT) }; assertTrue(ui { b.active === first })
+        ui { b.enter(Raum.KLUG); b.tabs.filter { it.space == Raum.KLUG }.forEach(b::close) }; assertEquals("Der Bereich bleibt offen", Raum.KLUG, ui { b.active!!.space })
+        ui { val leer = b.active!!; b.enter(Raum.PRIVAT); b.close(leer) }; assertEquals(Raum.PRIVAT, ui { b.active!!.space })
+    }
     @Test fun selbstErzeugteDatei() { open("/blob", "Blob"); tap("d"); waitFor("Datei") { b.store.downloads().any { it.name.startsWith("bericht") && it.name.endsWith(".txt") } }; tap("f"); waitFor("Datei, die gleich wieder freigegeben wird") { b.store.downloads().any { it.name.startsWith("sofort") && it.name.endsWith(".csv") } }; ui { b.screen = Screen.DOWNLOADS }; shot("downloads"); ui { b.screen = Screen.WEB; b.store.downloads().forEach { b.store.removeDownload(it.id) } } }
     @Test fun fehlerseiteUndLink() {
         ui { b.load("http://127.0.0.1:9/") }; waitFor("Fehler") { b.active!!.error != null }; shot("fehlerseite")

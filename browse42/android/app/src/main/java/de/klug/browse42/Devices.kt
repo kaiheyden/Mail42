@@ -56,6 +56,6 @@ private fun Setup(b: Browser) {
         if (more) Field(host, { host = it }, "IMAP-Server, z. B. imap.strato.de", options = plain.copy(keyboardType = KeyboardType.Uri)) else Btn("Server selbst eintragen", Look.QUIET) { more = true }
         error?.let { T(it, color = c.danger) }
         Btn(if (busy) "Verbinde …" else "Verbinden", Look.MAIN, Modifier.fillMaxWidth(), enabled = !busy && mail.isNotBlank() && pass.isNotEmpty() && (first || code.isNotBlank())) { go() }
-        T("Private Tabs und Passwörter werden nie abgeglichen.", size = 13.sp, color = c.muted)
+        T("Inkognito-Tabs und Passwörter werden nie abgeglichen.", size = 13.sp, color = c.muted)
     }
 }

@@ -9,11 +9,11 @@ import android.database.sqlite.SQLiteOpenHelper
 data class Visit(val id: Long, val url: String, val title: String, val at: Long)
 data class Page(val url: String, val title: String, val visits: Int, val typed: Int, val last: Long)
 data class Bookmark(val id: Long, val url: String, val title: String, val folder: String)
-data class SavedTab(val url: String, val title: String, val active: Boolean)
+data class SavedTab(val url: String, val title: String, val active: Boolean, val space: String = Raum.PRIVAT)
 data class Tile(val title: String, val url: String)
 
 /** Alles, was Browse42 sich merkt. Private Tabs schreiben hier nichts hinein. */
-class Store(context: Context, name: String? = "browse42.db") : SQLiteOpenHelper(context, name, null, 1) {
+class Store(context: Context, name: String? = "browse42.db") : SQLiteOpenHelper(context, name, null, 2) {
     override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging(); db.rawQuery("PRAGMA secure_delete=ON", null).close() }
     override fun onCreate(db: SQLiteDatabase) {
         listOf(
@@ -21,7 +21,7 @@ class Store(context: Context, name: String? = "browse42.db") : SQLiteOpenHelper(
             "CREATE TABLE visits(id INTEGER PRIMARY KEY, url TEXT NOT NULL, at INTEGER NOT NULL)", "CREATE INDEX v_at ON visits(at)", "CREATE INDEX v_url ON visits(url)",
             "CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, folder TEXT NOT NULL)",
             "CREATE TABLE icons(host TEXT PRIMARY KEY, png BLOB NOT NULL)",
-            "CREATE TABLE tabs(pos INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, active INTEGER NOT NULL)",
+            "CREATE TABLE tabs(pos INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, active INTEGER NOT NULL, space TEXT NOT NULL DEFAULT 'privat')",
             "CREATE TABLE tiles(pos INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL)",
             "CREATE TABLE downloads(id INTEGER PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, at INTEGER NOT NULL)",
             "CREATE TABLE permissions(origin TEXT NOT NULL, kind TEXT NOT NULL, allow INTEGER NOT NULL, PRIMARY KEY(origin, kind))",
@@ -31,7 +31,7 @@ class Store(context: Context, name: String? = "browse42.db") : SQLiteOpenHelper(
         listOf(Tile("Google", "https://www.google.com/"), Tile("YouTube", "https://m.youtube.com/"), Tile("Maps", "https://www.google.com/maps"), Tile("Wikipedia", "https://de.wikipedia.org/"), Tile("Tagesschau", "https://www.tagesschau.de/"))
             .forEachIndexed { i, t -> db.execSQL("INSERT INTO tiles VALUES(?,?,?)", arrayOf<Any>(i, t.title, t.url)) }
     }
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) { if (old < 2) db.execSQL("ALTER TABLE tabs ADD COLUMN space TEXT NOT NULL DEFAULT 'privat'") }
 
     private val db get() = writableDatabase
     private fun <T> all(sql: String, vararg args: String, read: (Cursor) -> T): List<T> = db.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
@@ -97,8 +97,8 @@ class Store(context: Context, name: String? = "browse42.db") : SQLiteOpenHelper(
     }
 
     // Tabs der letzten Sitzung, Kacheln
-    fun saveTabs(tabs: List<SavedTab>) = tx { run("DELETE FROM tabs"); tabs.forEachIndexed { i, t -> run("INSERT INTO tabs VALUES(?,?,?,?)", i, t.url, t.title, if (t.active) 1 else 0) } }
-    fun tabs() = all("SELECT url,title,active FROM tabs ORDER BY pos") { SavedTab(it.getString(0), it.getString(1), it.getInt(2) == 1) }
+    fun saveTabs(tabs: List<SavedTab>) = tx { run("DELETE FROM tabs"); tabs.forEachIndexed { i, t -> run("INSERT INTO tabs(pos,url,title,active,space) VALUES(?,?,?,?,?)", i, t.url, t.title, if (t.active) 1 else 0, t.space) } }
+    fun tabs() = all("SELECT url,title,active,space FROM tabs ORDER BY pos") { SavedTab(it.getString(0), it.getString(1), it.getInt(2) == 1, it.getString(3)) }
     fun tiles() = all("SELECT title,url FROM tiles ORDER BY pos") { Tile(it.getString(0), it.getString(1)) }
     fun saveTiles(tiles: List<Tile>) = tx { run("DELETE FROM tiles"); tiles.forEachIndexed { i, t -> run("INSERT INTO tiles VALUES(?,?,?)", i, t.title, t.url) } }
 

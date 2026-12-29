@@ -26,3 +26,17 @@ Chromium steckt fest in der App. Sicherheitsupdates kommen deshalb nur mit einer
 `electron` in `package.json` regelmäßig anheben.
 
 Build und Testversion: `.github/workflows/browse42.yml`.
+
+
+## Fremde Bausteine
+
+- Cookie-Banner: [DuckDuckGo autoconsent](https://github.com/duckduckgo/autoconsent), MPL-2.0. Browse42 lehnt nur ab oder blendet aus, es stimmt nie zu.
+- Lesemodus: [Mozilla Readability](https://github.com/mozilla/readability), Apache-2.0.
+
+Beide liegen fertig gebaut in `desktop/src/kekse`, `desktop/src/lesen` und in den Android-Assets. Neu erzeugen:
+
+```
+cd browse42/desktop
+npm install --no-save @mozilla/readability@0.6.0 @duckduckgo/autoconsent@19.6.0 esbuild
+node build/kekse.mjs && node build/lesen.mjs
+```

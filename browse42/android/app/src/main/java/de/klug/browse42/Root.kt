@@ -157,9 +157,9 @@ private fun Start(b: Browser, tab: Tab) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.fillMaxHeight(.16f).heightIn(min = 90.dp))
             if (tab.isPrivate) {
-                Ic(Icons.mask, 64.dp); T("Privat", Modifier.padding(top = 10.dp), 30.sp, weight = 600, family = Grotesk)
-                T("Verlauf, Cookies und Eingaben verschwinden, sobald du den letzten privaten Tab schließt. Downloads und Lesezeichen bleiben. Für dein WLAN, deinen Anbieter und die Webseiten bist du nicht unsichtbar.", Modifier.padding(top = 12.dp, bottom = 26.dp).widthIn(max = 400.dp), 14.sp, c.muted)
-            } else { T("42", size = 104.sp, weight = 700, family = Grotesk, spacing = (-6).sp); T("BROWSE42", Modifier.padding(top = 2.dp, bottom = 32.dp), 11.sp, c.muted, spacing = 5.sp) }
+                Ic(Icons.mask, 64.dp); T("Inkognito", Modifier.padding(top = 10.dp), 30.sp, weight = 600, family = Grotesk)
+                T("Verlauf, Cookies und Eingaben verschwinden, sobald du den letzten Inkognito-Tab schließt. Downloads und Lesezeichen bleiben. Für dein WLAN, deinen Anbieter und die Webseiten bist du nicht unsichtbar.", Modifier.padding(top = 12.dp, bottom = 26.dp).widthIn(max = 400.dp), 14.sp, c.muted)
+            } else { T("42", size = 104.sp, weight = 700, family = Grotesk, spacing = (-6).sp); T(if (tab.space == Raum.KLUG) "KLUG" else "BROWSE42", Modifier.padding(top = 2.dp, bottom = 32.dp), 11.sp, if (tab.space == Raum.KLUG) c.brand else c.muted, spacing = 5.sp) }
             Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(c.card).border(1.dp, c.line, CircleShape).clickable(role = Role.Button) { b.editing = true }.semantics { contentDescription = "Suchen oder Adresse eingeben" }.padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Ic(Icons.search, 19.dp, c.muted); T("Suchen oder Adresse eingeben", size = 16.sp, color = c.muted, lines = 1) }
             if (!tab.isPrivate) {
                 Column(Modifier.widthIn(max = 520.dp).padding(top = 26.dp), Arrangement.spacedBy(4.dp)) {
@@ -223,8 +223,8 @@ private fun Bar(b: Browser, a: MainActivity, tab: Tab?) {
                 Box(Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button) { b.talk.open() }.semantics { contentDescription = "Deep Thought" }, Alignment.Center) { ThoughtMark(26.dp, b.talk.busy) }
             }
         }
-        val count = b.tabs.count { it.isPrivate == (tab?.isPrivate == true) }
-        Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = { b.newTab() }) { b.shoot(); b.screen = Screen.TABS }.semantics { contentDescription = "$count Tabs" }, Alignment.Center) { Box(Modifier.size(24.dp).border(1.8.dp, c.text, RoundedCornerShape(7.dp)), Alignment.Center) { T(if (count > 99) "∞" else "$count", size = 11.sp, weight = 600) } }
+        val count = b.tabs.count { it.group == tab?.group }
+        Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = { b.newTab() }) { b.shoot(); b.screen = Screen.TABS }.semantics { contentDescription = "$count Tabs, Bereich ${Raum.name(tab?.group ?: Raum.PRIVAT)}" }, Alignment.Center) { Box(Modifier.size(24.dp).border(1.8.dp, c.text, RoundedCornerShape(7.dp)), Alignment.Center) { T(if (count > 99) "∞" else "$count", size = 11.sp, weight = 600) } }
         Box { IconBtn(Icons.more, "Menü") { b.menu = true }; if (b.update != null) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(c.brand)) }
     }
 }

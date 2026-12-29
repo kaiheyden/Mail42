@@ -38,8 +38,16 @@ class App : Application() {
     companion object { lateinit var browser: Browser }
 }
 
-class Tab(val isPrivate: Boolean, val opener: Tab? = null) {
+/** Arbeitsbereiche: getrennte Tabs und getrennte Anmeldungen. Inkognito steht daneben und merkt sich nichts. */
+object Raum {
+    const val PRIVAT = "privat"; const val KLUG = "klug"; const val INKOGNITO = "inkognito"
+    fun name(id: String) = when (id) { KLUG -> "Klug"; INKOGNITO -> "Inkognito"; else -> "Privat" }
+}
+
+class Tab(val isPrivate: Boolean, val opener: Tab? = null, val space: String = Raum.PRIVAT) {
     val id = ++count
+    /** Tabs mit gleicher Gruppe stehen zusammen. */
+    val group get() = if (isPrivate) Raum.INKOGNITO else space
     /** Leer = Startseite. */
     var url by mutableStateOf("")
     var title by mutableStateOf("")
@@ -111,6 +119,7 @@ class Settings(context: Context) {
     val savePasswords = flag("savePasswords", true)
     val restore = flag("restore", true)
     val panic = flag("panic", true)
+    val space = Pref(p.getString("space", Raum.PRIVAT)!!) { p.edit { putString("space", it) } }
     val engine = Pref(Engine.entries.getOrElse(p.getInt("engine", 0)) { Engine.GOOGLE }) { p.edit { putInt("engine", it.ordinal) } }
     /** 0 = wie System, 1 = hell, 2 = dunkel */
     val theme = Pref(p.getInt("theme", 0)) { p.edit { putInt("theme", it) } }
@@ -195,11 +204,12 @@ class Browser(val app: Application) {
     // ---------- Tabs ----------
     fun restore() {
         if (tabs.isNotEmpty()) return
-        if (settings.restore.value) store.tabs().forEach { s -> val t = Tab(false).apply { url = s.url; title = s.title }; tabs.add(t); loadIcon(t); if (s.active) active = t }
+        if (settings.restore.value) store.tabs().forEach { s -> val t = Tab(false, space = s.space).apply { url = s.url; title = s.title }; tabs.add(t); loadIcon(t); if (s.active) active = t }
         if (tabs.isEmpty()) newTab() else if (active == null) active = tabs.last()
+        active?.let { settings.space.value = it.space }
     }
-    fun newTab(url: String = "", isPrivate: Boolean = active?.isPrivate == true, background: Boolean = false, opener: Tab? = null): Tab {
-        val t = Tab(isPrivate, opener)
+    fun newTab(url: String = "", isPrivate: Boolean = active?.isPrivate == true, background: Boolean = false, opener: Tab? = null, space: String = opener?.space ?: settings.space.value): Tab {
+        val t = Tab(isPrivate, opener, space)
         val at = opener?.let { o -> tabs.indexOf(o) + 1 + tabs.drop(tabs.indexOf(o) + 1).takeWhile { it.opener === o }.size } ?: tabs.size
         tabs.add(at.coerceIn(0, tabs.size), t)
         if (url.isNotEmpty()) { t.url = url; t.title = "" }
@@ -207,25 +217,27 @@ class Browser(val app: Application) {
         return t
     }
     fun select(t: Tab) {
-        active?.takeIf { it !== t }?.let(lesen::pause); t.lastUsed = System.nanoTime(); active = t; screen = Screen.WEB; finding = false; offer = null
+        active?.takeIf { it !== t }?.let(lesen::pause); t.lastUsed = System.nanoTime(); active = t; if (!t.isPrivate) settings.space.value = t.space; screen = Screen.WEB; finding = false; offer = null
         if (t.url.isNotEmpty() && t.web == null && !t.crashed) Web.wake(this, t)
         trim(6); save()
     }
     fun close(t: Tab) {
         val i = tabs.indexOf(t); if (i < 0) return
-        if (!t.isPrivate && t.url.isNotEmpty()) closed = SavedTab(t.url, t.title, false)
+        if (!t.isPrivate && t.url.isNotEmpty()) closed = SavedTab(t.url, t.title, false, t.space)
         tabs.removeAt(i); drop(t); if (offer?.tab === t) offer = null
         if (t.isPrivate && tabs.none { it.isPrivate }) { Web.endPrivate(); privatePermissions.clear() }
         if (active === t) {
-            val same = tabs.filter { it.isPrivate == t.isPrivate }
-            val next = t.opener?.takeIf { it in tabs } ?: same.getOrNull(same.indexOfLast { tabs.indexOf(it) < i }.coerceAtLeast(0)) ?: tabs.lastOrNull()
+            val same = tabs.filter { it.group == t.group }
+            val next = t.opener?.takeIf { it in tabs } ?: same.getOrNull(same.indexOfLast { tabs.indexOf(it) < i }.coerceAtLeast(0)) ?: tabs.lastOrNull { it.group == settings.space.value }
             val stay = screen == Screen.TABS
             if (next != null) { active = next; if (!stay) select(next) } else { active = null; newTab(isPrivate = false); if (stay) screen = Screen.TABS }
         }
         save()
     }
     fun canReopen() = closed != null
-    fun reopen() { closed?.let { closed = null; newTab(it.url, false) } }
+    fun reopen() { closed?.let { closed = null; newTab(it.url, false, space = it.space) } }
+    /** In den anderen Arbeitsbereich, dorthin, wo man zuletzt war. */
+    fun enter(space: String) { shoot(); tabs.filter { it.group == space }.maxByOrNull { it.lastUsed }?.let(::select) ?: newTab(isPrivate = false, space = space) }
     fun closePrivate() = tabs.filter { it.isPrivate }.forEach(::close)
     private fun drop(t: Tab) { lesen.gone(t); t.web?.let { w -> (w.parent as? android.view.ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() }; t.web = null; t.state = null }
     /** Nur die zuletzt genutzten Tabs bleiben geladen, die anderen kommen beim Antippen mit ihrem Stand zurück. */
@@ -237,11 +249,11 @@ class Browser(val app: Application) {
     /** Die Activity geht: alle Seiten mit ihrem Stand schlafen legen. */
     fun sleepAll() { tabs.forEach { t -> t.web?.let { w -> val s = Bundle(); val ok = w.saveState(s) != null; drop(t); if (ok) t.state = s } } }
     fun save() {
-        val list = tabs.filter { !it.isPrivate && it.url.isNotEmpty() }.map { SavedTab(it.url, it.title, it === active) }
+        val list = tabs.filter { !it.isPrivate && it.url.isNotEmpty() }.map { SavedTab(it.url, it.title, it === active, it.space) }
         shared = list.map { RemoteTab(it.url, it.title) }
         scope.launch(Dispatchers.IO) { runCatching { store.saveTabs(list); sync.tabsChanged() } }
     }
-    fun neighbour(step: Int) { val same = tabs.filter { it.isPrivate == active?.isPrivate }; val i = same.indexOf(active) + step; same.getOrNull(i)?.let { shoot(); select(it) } }
+    fun neighbour(step: Int) { val same = tabs.filter { it.group == active?.group }; val i = same.indexOf(active) + step; same.getOrNull(i)?.let { shoot(); select(it) } }
 
     @SuppressLint("UseKtx")
     fun shoot() {
@@ -314,7 +326,7 @@ class Browser(val app: Application) {
         if (r.search && ' ' !in q.trim()) pages.firstOrNull { (it.typed > 0 || it.visits > 1) && Urls.bareHost(it.url).startsWith(q.trim().lowercase()) }?.let {
             val u = Urls.origin(it.url) + "/"; seen.add(Urls.pretty(u)); out.add(0, Suggestion(Kind.URL, Urls.pretty(u), "Öffnen", u, typed = true)) }
         if (q.trim().length > 1) {
-            tabs.filter { it !== active && it.url.isNotEmpty() && it.isPrivate == active?.isPrivate && hit(it.name + " " + it.url) }.take(2).forEach { add(Suggestion(Kind.TAB, it.name, "Zum offenen Tab", it.url, it)) }
+            tabs.filter { it !== active && it.url.isNotEmpty() && it.group == active?.group && hit(it.name + " " + it.url) }.take(2).forEach { add(Suggestion(Kind.TAB, it.name, "Zum offenen Tab", it.url, it)) }
             store.bookmarks().filter { hit(it.title + " " + it.url) }.take(2).forEach { add(Suggestion(Kind.BOOKMARK, it.title, Urls.pretty(it.url), it.url, typed = true)) }
         }
         pages.forEach { add(Suggestion(Kind.HISTORY, it.title.ifBlank { Urls.pretty(it.url) }, Urls.pretty(it.url), it.url, typed = true)) }
@@ -386,7 +398,7 @@ class Browser(val app: Application) {
     // ---------- Aufräumen, Version ----------
     fun clear(history: Long?, cookies: Boolean, cache: Boolean) {
         if (history != null) scope.launch(Dispatchers.IO) { store.clearHistory(history); version++ }
-        if (cookies) { android.webkit.CookieManager.getInstance().apply { removeAllCookies(null); flush() }; android.webkit.WebStorage.getInstance().deleteAllData() }
+        if (cookies) { android.webkit.CookieManager.getInstance().apply { removeAllCookies(null); flush() }; android.webkit.WebStorage.getInstance().deleteAllData(); Web.clearKlug() }
         if (cache) (active?.web ?: tabs.firstNotNullOfOrNull { it.web })?.clearCache(true) ?: WebView(app).apply { clearCache(true); destroy() }
         version++; say("Gelöscht")
     }

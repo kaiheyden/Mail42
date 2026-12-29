@@ -66,14 +66,14 @@ private fun <T> load(vararg keys: Any?, start: T, read: () -> T): State<T> = pro
 // ---------- Tabs ----------
 @Composable
 private fun Tabs(b: Browser) {
-    var private by remember { mutableStateOf(b.active?.isPrivate == true) }; val list = b.tabs.filter { it.isPrivate == private }; var closeAll by remember { mutableStateOf(false) }
+    var group by remember { mutableStateOf(b.active?.group ?: Raum.PRIVAT) }; val private = group == Raum.INKOGNITO; val list = b.tabs.filter { it.group == group }; var closeAll by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Icons.back, "Zurück zur Seite") { b.active?.let(b::select) }
-        Segments(listOf("Tabs", "Privat"), if (private) 1 else 0, Modifier.weight(1f)) { private = it == 1 }
+        val groups = listOf(Raum.PRIVAT, Raum.KLUG, Raum.INKOGNITO); Segments(groups.map(Raum::name), groups.indexOf(group), Modifier.weight(1f)) { group = groups[it] }
         IconBtn(Icons.trash, "Alle schließen", list.isNotEmpty()) { closeAll = true }
     }
     Box(Modifier.fillMaxSize()) {
-        if (list.isEmpty()) Empty(if (private) "Keine privaten Tabs" else "Keine Tabs offen", if (private) "Private Tabs hinterlassen auf deinem Handy keine Spuren." else "Tippe auf das Plus.")
+        if (list.isEmpty()) Empty(if (private) "Keine Inkognito-Tabs" else "Keine Tabs offen", if (private) "Inkognito-Tabs hinterlassen auf deinem Handy keine Spuren." else if (group == Raum.KLUG) "Hier sind Tabs und Anmeldungen für die Arbeit getrennt vom Rest." else "Tippe auf das Plus.")
         val state = rememberLazyGridState(list.indexOf(b.active).coerceAtLeast(0) / 2 * 2)
         LazyVerticalGrid(GridCells.Adaptive(158.dp), Modifier.fillMaxSize(), state, PaddingValues(14.dp, 6.dp, 14.dp, 96.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(list, { it.id }) { t ->
@@ -87,9 +87,9 @@ private fun Tabs(b: Browser) {
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(18.dp).clip(CircleShape).background(c.text).clickable(role = Role.Button) { b.newTab(isPrivate = private) }.semantics { contentDescription = if (private) "Neuer privater Tab" else "Neuer Tab" }.padding(24.dp, 15.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ic(Icons.plus, 20.dp, c.page); T(if (private) "Neuer privater Tab" else "Neuer Tab", color = c.page, weight = 600) }
+        Row(Modifier.align(Alignment.BottomCenter).padding(18.dp).clip(CircleShape).background(c.text).clickable(role = Role.Button) { if (private) b.newTab(isPrivate = true) else b.newTab(isPrivate = false, space = group) }.semantics { contentDescription = if (private) "Neuer Inkognito-Tab" else "Neuer Tab" }.padding(24.dp, 15.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ic(Icons.plus, 20.dp, c.page); T(if (private) "Neuer Inkognito-Tab" else "Neuer Tab", color = c.page, weight = 600) }
     }
-    if (closeAll) Dialog42(if (private) "Alle privaten Tabs schließen?" else "Alle Tabs schließen?", { closeAll = false }) { T(if (list.size == 1) "1 Tab wird geschlossen." else "${list.size} Tabs werden geschlossen.", color = c.muted); Buttons("Abbrechen", "Schließen", true, { closeAll = false }) { closeAll = false; list.forEach(b::close) } }
+    if (closeAll) Dialog42(if (private) "Alle Inkognito-Tabs schließen?" else "Alle Tabs schließen?", { closeAll = false }) { T(if (list.size == 1) "1 Tab wird geschlossen." else "${list.size} Tabs werden geschlossen.", color = c.muted); Buttons("Abbrechen", "Schließen", true, { closeAll = false }) { closeAll = false; list.forEach(b::close) } }
 }
 
 // ---------- Verlauf ----------

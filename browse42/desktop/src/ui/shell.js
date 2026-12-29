@@ -5,7 +5,7 @@ let S = null, editing = false, items = [], mark = -1, typed = '', drag = null, l
 
 const put = (id, name) => $(id).append(icon(name));
 put('plus', 'plus'); put('back', 'back'); put('forward', 'forward'); put('menu', 'more');
-$('private').append(icon('mask'), 'Privat');
+$('private').append(icon('mask'), 'Inkognito');
 $('address').placeholder = 'Suchen oder Adresse eingeben';
 
 // ---------- Tabs ----------

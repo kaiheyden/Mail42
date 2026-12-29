@@ -211,7 +211,7 @@ class Tab {
         add('Link daneben öffnen', () => win.beside(this, p.linkURL));
         add('Link in neuem Fenster öffnen', () => this.app.openWindow({ isPrivate: win.isPrivate, urls: [p.linkURL], space: win.space }));
         if (!win.isPrivate) for (const s of win.otherSpaces()) add(`Link in ${s.name} öffnen`, () => win.switchSpace(s.id, p.linkURL));
-        if (!win.isPrivate) add('Link in privatem Fenster öffnen', () => this.app.openWindow({ isPrivate: true, urls: [p.linkURL] }));
+        if (!win.isPrivate) add('Link in Inkognito-Fenster öffnen', () => this.app.openWindow({ isPrivate: true, urls: [p.linkURL] }));
         add('Link sichern', () => wc.downloadURL(p.linkURL));
       }
       add('Adresse des Links kopieren', () => clipboard.writeText(p.linkURL.replace(/^mailto:/, '')));

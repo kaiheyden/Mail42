@@ -41,7 +41,8 @@ fun Sheets(b: Browser, a: MainActivity) {
         }
         Line()
         b.update?.let { v -> Row42("Neue Version $v", "Tippen zum Herunterladen", Icons.update, c.brand, onClick = leave { b.newTab(Browser.RELEASE + "Browse42.apk", false) }) }
-        Item(Icons.plus, "Neuer Tab", leave { b.newTab(isPrivate = false) }); Item(Icons.mask, "Neuer privater Tab", leave { b.newTab(isPrivate = true) })
+        Item(Icons.plus, "Neuer Tab", leave { b.newTab(isPrivate = false) }); Item(Icons.mask, "Neuer Inkognito-Tab", leave { b.newTab(isPrivate = true) })
+        if (Web.privateSupported) (if (b.settings.space.value == Raum.KLUG) Raum.PRIVAT else Raum.KLUG).let { r -> Item(Icons.room, "Zum Bereich ${Raum.name(r)}", leave { b.enter(r) }) }
         if (b.canReopen()) Item(Icons.undo, "Geschlossenen Tab wieder öffnen", leave { b.reopen() })
         Row42("Deep Thought", if (web) "Seite zusammenfassen, übersetzen, fragen" else null, lead = { ThoughtMark(24.dp, false) }, onClick = leave { b.talk.open() })
         Line()
@@ -124,7 +125,7 @@ private fun AskSheet(b: Browser, a: MainActivity, ask: Ask) {
             ask.url?.takeIf(Urls::isWeb)?.let { u ->
                 T(Urls.pretty(u), Modifier.padding(horizontal = 20.dp, vertical = 8.dp), 13.sp, c.muted, lines = 2)
                 Item(Icons.plus, "In neuem Tab öffnen") { done(); b.newTab(u, background = true, opener = tab); b.say("Im Hintergrund geöffnet", "Ansehen") { b.tabs.lastOrNull { it.url == u }?.let(b::select) } }
-                if (tab?.isPrivate != true) Item(Icons.mask, "In privatem Tab öffnen") { done(); b.newTab(u, true) }
+                if (tab?.isPrivate != true) Item(Icons.mask, "In Inkognito-Tab öffnen") { done(); b.newTab(u, true) }
                 Item(Icons.copy, "Link kopieren") { done(); a.copy(u) }; Item(Icons.share, "Link teilen") { done(); a.share(u) }; Item(Icons.down, "Ziel herunterladen") { done(); tab?.let { Downloads.start(b, it, u, it.web?.settings?.userAgentString, null, null) } }
             }
             ask.image?.let { u ->

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const { app, session, protocol, ipcMain, nativeTheme, Menu, shell, dialog, safeStorage, systemPreferences, net, clipboard, desktopCapturer, nativeImage, powerMonitor } = require('electron');
 const { Store } = require('./store');
 const { Sync } = require('./sync');
+const { Thought } = require('./thought');
 const { Win, MAC } = require('./window');
 const { AdBlock } = require('./adblock');
 const { Downloads } = require('./downloads');
@@ -44,6 +45,7 @@ class Browser {
       changed: () => this.notifyPages('sync'),
     }, process.env.BROWSE42_TEST ? { tlsOptions: { rejectUnauthorized: false } } : {});
     this.store.onVisit = (u, a) => this.sync.visit(u, a); this.store.onRemoved = (u, a) => this.sync.removed(u, a); this.store.onCleared = (s) => this.sync.cleared(s);
+    this.thought = new Thought(this.store, safeStorage, { fetch: (u, o) => net.fetch(u instanceof URL ? u.href : u, { ...o, credentials: 'omit' }), urls: process.env.BROWSE42_TEST && process.env.BROWSE42_AI ? JSON.parse(process.env.BROWSE42_AI) : {} });
     this.adblock = new AdBlock({ file: path.join(dir, 'filter.bin'), isOn: (site) => this.store.get('adblock') && !this.store.get('adblockOff').includes(site), tabFor: (id) => this.tabsByWc.get(id) });
     this.applyTheme();
     this.ipc();
@@ -124,7 +126,7 @@ class Browser {
     try {
       const body = await fs.promises.readFile(path.join(dir, file));
       const type = { css: 'text/css', js: 'text/javascript', ttf: 'font/ttf', png: 'image/png', svg: 'image/svg+xml', html: 'text/html' }[file.split('.').pop()];
-      return new Response(body, { headers: { 'content-type': type + (/^text/.test(type) ? '; charset=utf-8' : ''), 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; script-src browse42:; style-src browse42: 'unsafe-inline'; img-src browse42: data:; font-src browse42:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", 'x-content-type-options': 'nosniff' } });
+      return new Response(body, { headers: { 'content-type': type + (/^text/.test(type) ? '; charset=utf-8' : ''), 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; script-src browse42:; style-src browse42: 'unsafe-inline'; img-src browse42: data:; media-src blob:; font-src browse42:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", 'x-content-type-options': 'nosniff' } });
     } catch { return new Response('Nicht gefunden' + (isPrivate ? '' : ''), { status: 404 }); }
   }
   notifyPages(topic) { for (const t of this.tabsByWc.values()) if (isInternal(t.url)) t.wc?.send('page:changed', topic); }
@@ -351,6 +353,7 @@ class Browser {
       { label: 'Tabs von anderen Geräten', click: () => w.openInternal('geraete') },
       { type: 'separator' },
       { label: `Zoom (${z} %)`, submenu: [show('Größer', key + '+Plus', () => t.zoom(1)), show('Kleiner', key + '+-', () => t.zoom(-1)), show('Normal', key + '+0', () => t.zoom(0))] },
+      show('Deep Thought', key + '+Shift+D', () => w.panel.toggle(), { type: 'checkbox', checked: w.panel.open }),
       show('In Seite suchen …', key + '+F', () => w.openFind(), { enabled: !!t?.wc }),
       show('Drucken …', key + '+P', () => t.wc.print(), { enabled: web }),
       { label: 'Als PDF sichern …', enabled: web, click: () => this.savePdf(t) },
@@ -382,6 +385,7 @@ class Browser {
       ] },
       { label: 'Bearbeiten', submenu: [{ role: 'undo', label: 'Rückgängig' }, { role: 'redo', label: 'Wiederholen' }, { type: 'separator' }, { role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' }, { role: 'pasteAndMatchStyle', label: 'Ohne Formatierung einfügen' }, { role: 'selectAll', label: 'Alles auswählen' }, { type: 'separator' }, item('In Seite suchen …', 'CmdOrCtrl+F', () => w()?.openFind())] },
       { label: 'Darstellung', submenu: [
+        item('Deep Thought', 'CmdOrCtrl+Shift+D', () => w()?.panel.toggle()), { type: 'separator' },
         item('Neu laden', 'CmdOrCtrl+R', () => t()?.reload()), item('Ohne Zwischenspeicher neu laden', 'CmdOrCtrl+Shift+R', () => t()?.reload(true)), item('Stopp', MAC ? 'Cmd+.' : undefined, () => t()?.wc?.stop()), { type: 'separator' },
         item('Größer', 'CmdOrCtrl+Plus', () => t()?.zoom(1)), item('Kleiner', 'CmdOrCtrl+-', () => t()?.zoom(-1)), item('Originalgröße', 'CmdOrCtrl+0', () => t()?.zoom(0)), { type: 'separator' },
         { label: 'Lesezeichenleiste', type: 'checkbox', checked: this.store.get('bookmarksBar'), accelerator: 'CmdOrCtrl+Shift+B', click: () => { this.store.set('bookmarksBar', !this.store.get('bookmarksBar')); this.bookmarksChanged(); this.buildMenu(); } },

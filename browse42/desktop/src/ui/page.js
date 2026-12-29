@@ -231,6 +231,7 @@ async function einstellungen() {
     group('Schutz', sw('adblock', 'Werbung und Tracker blockieren'), s.adblockOff.map((x) => gone(x, 'Schutz hier aus', () => call('removeException', 'adblockOff', x))), perms.map((p) => gone(p.origin.replace(/^https?:\/\//, ''), `${p.allow ? 'Darf' : 'Darf nicht'}: ${p.label}`, () => call('removePermission', p.origin, p.kind))),
       row('Browserdaten', 'Verlauf, Cookies und Zwischenspeicher', h('button.btn', { onclick: clearData }, 'Löschen …'))),
     group('Passwörter', sw('savePasswords', 'Passwörter merken', 'Verschlüsselt auf diesem Computer.'), row('Gespeicherte Passwörter', '', h('button.btn', { onclick: () => call('page', 'passwoerter') }, 'Öffnen')), s.neverSave.map((x) => gone(x.replace(/^https?:\/\//, ''), 'Hier nie fragen', () => call('removeException', 'neverSave', x)))),
+    group('Deep Thought', row('KI neben der Seite', 'Fasst zusammen, übersetzt, beantwortet Fragen. Eine Seite wird nur geschickt, wenn du fragst.', h('button.btn', { onclick: () => call('think') }, 'Öffnen'))),
     group('Geräte', row('Tabs und Verlauf abgleichen', 'Verschlüsselt über dein Postfach', h('button.btn', { onclick: () => call('page', 'geraete') }, 'Öffnen'))),
     group('Downloads', row('Ordner', info.downloadDir, h('button.btn', { onclick: () => call('chooseDir') }, 'Ändern …')), sw('askDownload', 'Jedes Mal fragen, wohin')),
     group('Über', row(`Browse42 ${info.version}`, `Chromium ${info.chromium}`, upd))));

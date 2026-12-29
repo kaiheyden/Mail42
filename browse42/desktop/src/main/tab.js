@@ -228,6 +228,7 @@ class Tab {
       items.push({ role: 'copy', label: 'Kopieren' });
       const short = text.length > 28 ? text.slice(0, 27) + '…' : text;
       add(`„${short.replace(/&/g, '&&')}“ mit ${ENGINES[this.store.get('engine')].name} suchen`, () => win.addTab({ url: searchUrl(text.slice(0, 1500), this.store.get('engine')) }, { after: this }));
+      if (isWeb(this.url)) add('Deep Thought dazu fragen', () => win.panel.about(text));
       sep();
     }
     if (!p.linkURL && !text && !p.isEditable && p.mediaType === 'none') {

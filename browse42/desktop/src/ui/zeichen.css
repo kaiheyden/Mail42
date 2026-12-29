@@ -1,0 +1,8 @@
+/* Das Zeichen von Deep Thought wie in Mail42: glühender Kern, gekippte Umlaufbahn, ein Funke darauf. */
+.mark42 { position: relative; display: block; width: 22px; height: 22px; flex: none; }
+.mark42::before { content: ""; position: absolute; inset: 29%; border-radius: 50%; background: radial-gradient(circle, #FFE0B0, #FF7A1A 55%, #B8321A); box-shadow: 0 0 9px 1px rgba(255,122,26,.55); animation: atem 3.2s ease-in-out infinite alternate; }
+.mark42::after { content: ""; position: absolute; left: .9px; right: .9px; top: 7.1px; bottom: 7.1px; border: 1.1px solid rgba(255,179,71,.75); border-radius: 50%; transform: rotate(-28deg); }
+.mark42 b { position: absolute; left: 0; top: 0; width: 3px; height: 3px; border-radius: 50%; background: #fff; z-index: 1; offset-path: path("M19.9 6.3 L20.1 6.7 L20.1 7.3 L19.9 7.9 L19.6 8.6 L19.2 9.3 L18.6 10.1 L17.9 10.8 L17.0 11.6 L16.1 12.4 L15.1 13.1 L14.0 13.8 L12.8 14.4 L11.7 15.0 L10.5 15.6 L9.3 16.0 L8.1 16.4 L7.0 16.6 L6.0 16.8 L5.0 16.9 L4.2 16.8 L3.5 16.7 L2.9 16.5 L2.4 16.2 L2.1 15.7 L1.9 15.3 L1.9 14.7 L2.1 14.1 L2.4 13.4 L2.8 12.7 L3.4 11.9 L4.1 11.2 L5.0 10.4 L5.9 9.6 L6.9 8.9 L8.0 8.2 L9.2 7.6 L10.3 7.0 L11.5 6.4 L12.7 6.0 L13.9 5.6 L15.0 5.4 L16.0 5.2 L17.0 5.1 L17.8 5.2 L18.5 5.3 L19.1 5.5 L19.6 5.8 L19.9 6.3Z"); animation: bahn 5.2s linear infinite; }
+.busy .mark42::before { animation-duration: .7s; } .busy .mark42 b { animation-duration: 1.4s; }
+@keyframes atem { from { transform: scale(.86); } to { transform: scale(1.06); } }
+@keyframes bahn { from { offset-distance: 0; } to { offset-distance: 100%; } }

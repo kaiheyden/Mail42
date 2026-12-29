@@ -129,7 +129,7 @@ window.ui.on('state', (s) => {
   const switched = S && S.activeId !== s.activeId;
   S = s;
   document.body.className = `${s.mac ? 'mac' : 'win'}${s.fullscreen ? ' full' : ''}${s.isPrivate ? ' secret' : ''}`;
-  $('private').hidden = !s.isPrivate;
+  $('think').classList.toggle('on', s.thinking); $('private').hidden = !s.isPrivate;
   $('menu').classList.toggle('news', !!s.update);
   if (switched && editing && document.activeElement !== $('address')) stopEdit();
   drawTabs(); drawBar(); drawMarks(); drawDownloads();
@@ -149,6 +149,7 @@ $('menu').onclick = () => cmd('menu');
 $('site').onclick = () => (S.active?.web ? cmd('site-info') : focusAddress());
 $('star').onclick = () => cmd('bookmark');
 $('zoom').onclick = () => cmd('zoom-reset');
+$('think').onclick = () => cmd('ai', 'toggle');
 $('downloads').onclick = () => cmd('downloads');
 $('revive').onclick = () => cmd('reload');
 $('drag').ondblclick = () => cmd('maximize');

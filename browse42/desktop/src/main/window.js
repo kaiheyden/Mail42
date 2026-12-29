@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { BrowserWindow, WebContentsView, Menu, screen, clipboard } = require('electron');
 const { Tab } = require('./tab');
+const { Panel } = require('./panel');
 const { resolveInput, prettyUrl, isWeb, isInternal, searchUrl, ENGINES, hostOf } = require('./urls');
 
 const MAC = process.platform === 'darwin';
@@ -53,6 +54,7 @@ class Win {
     this.win.webContents.once('did-finish-load', () => { this.ready = true; this.push(); });
     this.win.webContents.loadURL('browse42://ui/shell.html');
     this.win.once('ready-to-show', () => { if (bounds?.maximized) this.win.maximize(); this.win.show(); });
+    this.panel = new Panel(this);
     this.overlays = {};
     for (const slot of ['status', 'find', 'suggest', 'popover']) this.overlays[slot] = new Overlay(this, slot);
     for (const e of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) this.win.on(e, () => { this.layout(); this.push(); });
@@ -65,6 +67,7 @@ class Win {
       this.dead = true;
       for (const t of this.tabs.splice(0)) t.destroy();
       for (const o of Object.values(this.overlays)) if (!o.view.webContents?.isDestroyed()) o.view.webContents?.close();
+      this.panel.destroy();
       this.answer?.(null);
       app.windowClosed(this);
     });
@@ -83,12 +86,13 @@ class Win {
   contentRect() {
     const [w, h] = this.win.getContentSize();
     const top = this.fullscreenTab ? 0 : this.headerHeight();
-    return { x: 0, y: top, width: w, height: Math.max(0, h - top) };
+    return { x: 0, y: top, width: Math.max(200, w - (this.fullscreenTab ? 0 : this.panel.width())), height: Math.max(0, h - top) };
   }
   layout() {
     if (this.dead) return;
     const r = this.contentRect();
     if (this.active?.view) { this.active.view.setBounds(r); this.active.view.setBorderRadius(this.fullscreenTab ? 0 : 14); }
+    if (this.panel.view) { const [w] = this.win.getContentSize(), side = this.panel.width(); this.panel.view.setVisible(this.panel.open && !this.fullscreenTab); if (side) this.panel.view.setBounds({ x: w - side, y: r.y, width: side, height: r.height }); }
     if (this.overlays.find.visible) this.overlays.find.place({ x: r.width - 392, y: r.y + 6, width: 380, height: 66 });
   }
   setPageFullscreen(tab, on) {
@@ -103,13 +107,14 @@ class Win {
   pushSoon() { this.soon ??= setTimeout(() => { this.soon = null; this.push(); }, 300); }
   sendState() {
     if (this.dead || !this.ready) return;
+    this.panel.push();
     const a = this.active?.state() ?? null;
     if (a?.web) a.bookmarked = !!this.store.bookmarkFor(a.url);
     if (a?.web) a.shield = this.app.shieldOn(a.url);
     this.win.setTitle(a && !this.isPrivate ? `${a.title} – Browse42` : 'Browse42');
     this.win.webContents.send('state', {
       tabs: this.tabs.map((t) => t.state()), activeId: this.active?.id ?? null, active: a, isPrivate: this.isPrivate, mac: MAC,
-      fullscreen: this.win.isFullScreen(), bar: this.barVisible(), bookmarks: this.barVisible() ? this.app.barItems() : [],
+      fullscreen: this.win.isFullScreen(), thinking: this.panel.open, bar: this.barVisible(), bookmarks: this.barVisible() ? this.app.barItems() : [],
       downloads: this.app.downloads.summary(this), engine: ENGINES[this.store.get('engine')].name, update: this.app.updateInfo ?? null,
     });
   }
@@ -315,7 +320,7 @@ class Win {
   }
   popoverSized({ id, width, height }) {
     if (id !== this.askId || !this.popover) return;
-    const p = this.popover, r = this.contentRect(), o = this.overlays.popover;
+    const p = this.popover, r = { ...this.contentRect(), width: this.win.getContentSize()[0] }, o = this.overlays.popover;
     height = Math.min(height, r.height - 4);
     let x = p.anchor === 'right' ? r.width - width : 0, y = r.y - 6;
     if (p.at) { x = p.at.x; y = p.at.y; if (y + height > r.y + r.height && p.at.above) y = Math.max(r.y, p.at.above - height); }
@@ -394,6 +399,7 @@ class Win {
       case 'suggest-close': return this.overlays.suggest.hide();
       case 'suggest-mark': return this.overlays.suggest.send('mark', a);
       case 'pick': { const it = this.lastItems?.[a]; return it && this.pick(it, b); }
+      case 'ai': return this.panel.command(a, b);
       case 'focus-page': return t?.wc?.focus();
       case 'popover-size': return this.popoverSized(a);
       case 'reply': return this.reply(a);

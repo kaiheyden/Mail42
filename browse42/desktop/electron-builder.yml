@@ -5,7 +5,9 @@ directories: { output: dist, buildResources: build }
 files:
   - src/**/*
   - package.json
-  - "!**/*.{map,ts,md}"
+  - "!**/*.{map,ts,mts,md}"
+  - "!node_modules/@anthropic-ai/sdk/{src,bin}/**"
+  - "!node_modules/@anthropic-ai/sdk/**/*.mjs"
   - "!node_modules/**/{test,tests,esm}/**"
 asar: true
 electronLanguages: [de, en, en-US]

@@ -46,7 +46,7 @@ class Store {
 
   // Einstellungen
   raw(key) { const r = this.q('SELECT v FROM kv WHERE k=?').get(key); return r ? JSON.parse(r.v) : undefined; }
-  setRaw(key, value) { this.q('INSERT INTO kv VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(key, JSON.stringify(value)); }
+  setRaw(key, value) { if (value === undefined) { this.q('DELETE FROM kv WHERE k=?').run(key); return; } this.q('INSERT INTO kv VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(key, JSON.stringify(value)); }
   get(key) {
     if (!this.cache.has(key)) this.cache.set(key, this.raw('s.' + key) ?? structuredClone(DEFAULTS[key]));
     return this.cache.get(key);

@@ -58,3 +58,4 @@ button, #tabs, #pill, #marks > * { -webkit-app-region: no-drag; }
 #crash { position: absolute; inset: 120px 0 0; display: grid; place-content: center; justify-items: center; gap: 10px; }
 #crash b { font: 600 72px Grotesk; opacity: .15; } #crash h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
 #crash .btn.main { background: #F2F2EF; color: #000; }
+#think.on { background: #1F1F1E; }

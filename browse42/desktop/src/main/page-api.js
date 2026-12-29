@@ -29,6 +29,8 @@ function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, 
     search: (t, text) => t.win.go(str(text)),
     page: (t, name) => { if (/^[a-z]+$/.test(name)) t.load(`browse42://${name}/`); },
 
+    think: (t) => t.win.panel.toggle(true),
+
     // Startseite
     tiles: () => b.store.get('tiles').map((x) => ({ ...x, icon: b.store.icon(x.url), pretty: prettyUrl(x.url) })),
     saveTile: (_t, index, title, url) => {

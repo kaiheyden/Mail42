@@ -42,6 +42,7 @@ object Web {
     private var privateProfile: String? = null
     val privateSupported get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
     private val script by lazy { App.browser.app.assets.open("seite.js").bufferedReader().readText() }
+    private val frames by lazy { Kekse.frames(App.browser.app.assets) }
 
     /** Reste privater Sitzungen vom letzten Mal entfernen (geht erst nach einem Neustart der App ganz). */
     fun cleanProfiles() { if (privateSupported) runCatching { ProfileStore.getInstance().apply { allProfileNames.filter { it.startsWith("privat") }.forEach { runCatching { deleteProfile(it) } } } } }
@@ -99,7 +100,7 @@ object Web {
                 // Die Herkunft nennt Chromium, nicht die Seite.
                 if (main && Urls.isWeb(origin.toString())) runCatching { b.message(tab, "$origin/", JSONObject(message.data ?: "{}"), reply) }
             }
-            WebViewCompat.addDocumentStartJavaScript(w, script, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(w, script, setOf("*")); if (b.settings.cookieBanner.value) WebViewCompat.addDocumentStartJavaScript(w, frames, setOf("*"))
         }
         w.webViewClient = Client(b, tab); w.webChromeClient = Chrome(b, tab)
         w.setFindListener { n, of, _ -> if (tab === b.active) b.found = (if (of == 0) 0 else n + 1) to of }
@@ -152,7 +153,7 @@ object Web {
         }
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (Urls.host(url) != Urls.host(tab.url)) tab.icon = null
-            tab.url = url; tab.pageUrl = url; tab.shield = b.shieldOn(url); tab.blocked = 0; tab.progress = tab.progress.coerceIn(5, 95)
+            tab.url = url; tab.pageUrl = url; tab.shield = b.shieldOn(url); tab.blocked = 0; tab.banner = ""; tab.progress = tab.progress.coerceIn(5, 95)
             if (failed != url) { tab.error = null; failed = null }
             if (b.offer?.tab === tab) b.offer = null
             if (tab.icon == null && !tab.isPrivate) b.loadIcon(tab)

@@ -42,6 +42,7 @@ class SurfTest {
                     "/zwei" -> page("Seite zwei", "<h1>Zwei</h1><p id=ua></p><script>ua.textContent=navigator.userAgent;document.cookie='x=1'</script>")
                     "/werbung" -> page("Werbung", "<h1>Werbung</h1><script src=/ads/doubleclick/ad.js></script><img src=/bild.png>")
                     "/login" -> page("Anmelden", "<form action=/drin method=post><p><input id=u name=email autocomplete=username><p><input id=p type=password name=pass><p><button id=k>Anmelden</button></form>")
+                    "/kekse", "/nurja" -> page("Kekse", "<h1>Text</h1><div id=hinweis role=dialog style='position:fixed;bottom:0;left:0;right:0;height:260px;background:#eee;z-index:99'><h2>Wir verwenden Cookies</h2><p>Wir und unsere Partner nutzen Cookies und ähnliche Techniken, um Inhalte zu personalisieren. Deine Einwilligung kannst du jederzeit widerrufen.</p>" + (if (r.path == "/kekse") listOf("Alle akzeptieren", "Alle ablehnen") else listOf("Alle akzeptieren", "Einstellungen")).joinToString("") { "<button onclick=\"document.title='$it';hinweis.remove()\">$it</button>" } + "</div>")
                     "/drin" -> page("Drin", "<h1>Willkommen</h1>")
                     "/blob" -> page("Blob", "<a id=d download='bericht.txt'>Laden</a><script>d.href=URL.createObjectURL(new Blob(['Hallo Welt'],{type:'text/plain'}))</script>")
                     "/ki/v1/models" -> MockResponse().setBody("""{"data":[{"id":"claude-opus-5-6"},{"id":"claude-haiku-5-5"}]}""")
@@ -86,6 +87,10 @@ class SurfTest {
         ui { b.screen = Screen.WEB }; scenario.recreate(); waitFor("wieder da") { b.active!!.web != null && b.active!!.title == "Seite zwei" }
         assertTrue(ui { b.back() }); waitFor("beim ersten Tab") { b.active === first && b.tabs.size == 1 }
         waitFor("gespeichert") { b.store.tabs().singleOrNull()?.url == url("/eins") }
+    }
+    @Test fun cookieBanner() {
+        ui { b.load(url("/kekse")) }; waitFor("abgelehnt") { b.active!!.title == "Alle ablehnen" && b.active!!.banner == "abgelehnt" }
+        ui { b.load(url("/nurja")) }; waitFor("Kekse") { b.active!!.title == "Kekse" }; Thread.sleep(5000); assertEquals("Nie zustimmen", "Kekse", ui { b.active!!.title })
     }
     @Test fun werbungWirdBlockiert() {
         open("/werbung", "Werbung"); waitFor("blockiert") { b.active!!.blocked > 0 }; assertFalse(asked.any { "doubleclick" in it }); assertTrue("Normales Bild muss laden", asked.any { "bild.png" in it })

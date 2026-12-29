@@ -4,6 +4,7 @@
   const bridge = window.b42bruecke;
   if (!bridge || window !== window.top) return;
   const tell = (m) => bridge.postMessage(JSON.stringify(m));
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => tell({ t: 'bereit' }), { once: true }); else tell({ t: 'bereit' });
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 20 && r.height > 8; };
   const inputs = (root) => [...root.querySelectorAll('input')].filter((i) => !i.disabled && !i.readOnly);
   const isPass = (el) => el instanceof HTMLInputElement && el.type === 'password';

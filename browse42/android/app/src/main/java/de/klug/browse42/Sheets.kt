@@ -71,6 +71,7 @@ private fun SiteInfo(b: Browser, tab: Tab) {
     if (Urls.isWeb(tab.url)) {
         val on = tab.shield
         SwitchRow("Werbung und Tracker blockieren", if (!on) "Hier ausgeschaltet" else if (tab.blocked == 1) "1 Anfrage auf dieser Seite blockiert" else "${tab.blocked} Anfragen auf dieser Seite blockiert", Icons.shield, on) { b.setShield(tab, it) }
+        if (tab.banner.isNotEmpty()) Row42("Cookie-Banner ${tab.banner}", "Browse42 stimmt niemals für dich zu", Icons.close)
         val rights = remember(host, b.version) { b.store.permissions().filter { it.first == Urls.origin(tab.url) } }
         rights.forEach { (o, kind, allow) -> SwitchRow(kindName(kind), if (allow) "Erlaubt" else "Verboten", Icons.eye, allow) { b.store.setPermission(o, kind, it); b.version++ } }
         if (rights.isNotEmpty()) Row42("Erlaubnisse vergessen", "Die Seite fragt beim nächsten Mal wieder", Icons.trash, onClick = { rights.forEach { b.store.removePermission(it.first, it.second) }; b.version++ })

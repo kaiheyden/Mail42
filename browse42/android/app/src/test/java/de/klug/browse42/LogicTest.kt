@@ -64,6 +64,11 @@ class LogicTest {
         println("Regeln ${f.size}, laden $load ms, je Anfrage ${(System.nanoTime() - t1) / 2_000_000} µs, ohne Schlüsselwort ${f.javaClass}")
     }
 
+    @Test fun keksRegeln() {
+        val f = java.io.File("src/main/assets"); val k = Kekse(java.io.File(f, "kekse.js").readText(), java.io.File(f, "regeln.txt").readText()); assertTrue("Regeln ${k.count}", k.count > 1000)
+        val a = k.page("https://example.org/"); assertTrue(a.endsWith("hidden:r.hidden}))})")); assertTrue("rules:[]" in a)
+        assertTrue("deezer" in k.page("https://www.deezer.com/de/")); assertTrue(a.length < 700_000)
+    }
     @Test fun nachrichtVomRechnerIstLesbar() {
         val raw = javaClass.getResource("/vom-rechner.txt")!!.readBytes(); val key = Sealed.key("abcd efgh jklm npqr stuv wxyz")
         val m = Sealed.unseal(key, raw)!!; assertEquals("geraet-1234", m.dev); assertEquals("https://ü.example/", m.data!!.getJSONArray("events").getJSONObject(0).getString("u"))

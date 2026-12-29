@@ -47,6 +47,8 @@ class Tab(val isPrivate: Boolean, val opener: Tab? = null) {
     var progress by mutableIntStateOf(100)
     var forward by mutableStateOf(false)
     var blocked by mutableIntStateOf(0)
+    /** Was mit dem Cookie-Banner dieser Seite passiert ist, leer = nichts. */
+    var banner by mutableStateOf("")
     var error by mutableStateOf<Pair<Int, String>?>(null)
     var crashed by mutableStateOf(false)
     var desktop by mutableStateOf(false)
@@ -92,6 +94,7 @@ class Settings(context: Context) {
     private fun flag(key: String, default: Boolean) = Pref(p.getBoolean(key, default)) { p.edit { putBoolean(key, it) } }
     class Pref<T>(start: T, private val save: (T) -> Unit) { private var s by mutableStateOf(start); var value: T get() = s; set(v) { s = v; save(v) } }
     val adblock = flag("adblock", true)
+    val cookieBanner = flag("cookieBanner", true)
     val suggest = flag("suggest", true)
     val savePasswords = flag("savePasswords", true)
     val restore = flag("restore", true)
@@ -120,6 +123,7 @@ class Browser(val app: Application) {
     val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
     val talk = Talk(this, Thought(store, KeystoreVault(), http))
     @Volatile var filter: AdFilter? = null
+    private val kekse by lazy { Kekse.load(app.assets) }
     val filterReady = Job()
 
     val tabs = mutableStateListOf<Tab>()
@@ -340,6 +344,11 @@ class Browser(val app: Application) {
                 pending?.job?.cancel(); pending = Pending(tab, origin, user, password).also { p -> p.job = scope.launch { delay(2500); askSave(p) } }
             }
             "blob" -> Downloads.blob(this, m)
+            "bereit" -> if (settings.cookieBanner.value && Urls.site(origin) !in settings.adblockOff.value) scope.launch {
+                val url = tab.url; val w = tab.web; val code = withContext(Dispatchers.IO) { runCatching { kekse.page(url) }.getOrNull() } ?: return@launch
+                if (tab.web === w && tab.url == url) w?.evaluateJavascript(code, null)
+            }
+            "banner" -> tab.banner = if (m.optBoolean("hidden")) "ausgeblendet" else "abgelehnt"
         }
     }
     private var keep = false

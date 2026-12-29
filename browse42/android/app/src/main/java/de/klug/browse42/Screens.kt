@@ -214,6 +214,7 @@ private fun SettingsPage(b: Browser, a: MainActivity) {
         Group("Suchen") { Row42("Suchmaschine", s.engine.value.label, Icons.search, onClick = { engine = true }) { Ic(Icons.chev, 16.dp, c.muted) }; if (s.engine.value.suggest != null) SwitchRow("Suchvorschläge beim Tippen", "Dafür gehen deine Eingaben an ${s.engine.value.label}, nie aus privaten Tabs", on = s.suggest.value) { s.suggest.value = it } }
         Group("Schutz") {
             SwitchRow("Werbung und Tracker blockieren", b.filter?.let { "%,d Regeln".format(java.util.Locale.GERMAN, it.size) }, Icons.shield, s.adblock.value) { s.adblock.value = it }
+            SwitchRow("Cookie-Banner automatisch ablehnen", "Stimmt niemals zu. Manche Banner lassen sich nicht ablehnen, die bleiben stehen.", on = s.cookieBanner.value) { s.cookieBanner.value = it }
             s.adblockOff.value.sorted().forEach { site -> Row42(site, "Werbung erlaubt") { IconBtn(Icons.close, "Ausnahme für $site entfernen", size = 17.dp, color = c.muted) { s.adblockOff.value -= site } } }
             Row42("Browserdaten löschen", "Verlauf, Cookies, Zwischenspeicher", Icons.trash, onClick = { clear = true })
         }

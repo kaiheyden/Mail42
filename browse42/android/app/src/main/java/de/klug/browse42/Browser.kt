@@ -80,7 +80,7 @@ sealed class Ask {
     fun cancel() { when (this) { is Permission -> answer(null); is Certificate -> handler.cancel(); is Login -> handler.cancel(); else -> {} } }
 }
 
-enum class Screen { WEB, TABS, DEVICES, HISTORY, BOOKMARKS, DOWNLOADS, PASSWORDS, SETTINGS }
+enum class Screen { WEB, TABS, DEVICES, HISTORY, BOOKMARKS, DOWNLOADS, PASSWORDS, SETTINGS, THOUGHT }
 enum class Kind { SEARCH, URL, TAB, BOOKMARK, HISTORY }
 data class Suggestion(val kind: Kind, val text: String, val sub: String, val url: String, val tab: Tab? = null, val typed: Boolean = false)
 class Toast(val text: String, val label: String?, val action: (() -> Unit)?)
@@ -118,6 +118,7 @@ class Browser(val app: Application) {
     /** Offene Tabs für die anderen Geräte, ohne private. Wird im Hauptthread gesetzt und vom Abgleich gelesen. */
     @Volatile private var shared: List<RemoteTab> = emptyList()
     val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+    val talk = Talk(this, Thought(store, KeystoreVault(), http))
     @Volatile var filter: AdFilter? = null
     val filterReady = Job()
 

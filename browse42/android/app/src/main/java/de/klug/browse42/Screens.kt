@@ -47,9 +47,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun Screens(b: Browser, a: MainActivity, s: Screen) {
     BackHandler(b.screen != Screen.WEB) { b.screen = Screen.WEB; b.active?.let { if (it.web == null) b.select(it) } }
+    if (s == Screen.THOUGHT) return ThoughtScreen(b, a)
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
         Column(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(c.page).clickable(enabled = false) {}.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
-            when (s) { Screen.TABS -> Tabs(b); Screen.DEVICES -> Devices(b, a); Screen.HISTORY -> History(b); Screen.BOOKMARKS -> Bookmarks(b, a); Screen.DOWNLOADS -> DownloadList(b); Screen.PASSWORDS -> PasswordList(b, a); Screen.SETTINGS -> SettingsPage(b, a); Screen.WEB -> {} }
+            when (s) { Screen.TABS -> Tabs(b); Screen.DEVICES -> Devices(b, a); Screen.HISTORY -> History(b); Screen.BOOKMARKS -> Bookmarks(b, a); Screen.DOWNLOADS -> DownloadList(b); Screen.PASSWORDS -> PasswordList(b, a); Screen.SETTINGS -> SettingsPage(b, a); Screen.WEB, Screen.THOUGHT -> {} }
         }
     }
 }
@@ -209,6 +210,7 @@ private fun SettingsPage(b: Browser, a: MainActivity) {
             Column(Modifier.padding(16.dp, 14.dp), Arrangement.spacedBy(10.dp)) { T("Farben"); Segments(listOf("Wie System", "Hell", "Dunkel"), s.theme.value) { a.setTheme42(it) }; T("Startseite", Modifier.padding(top = 4.dp)); Segments(listOf("Panik", "Seriös"), if (s.panic.value) 0 else 1) { s.panic.value = it == 0 }
                 T("Schriftgröße auf Webseiten", Modifier.padding(top = 4.dp)); val sizes = listOf(85, 100, 120, 150); Segments(sizes.map { "$it %" }, sizes.indexOf(s.textZoom.value)) { s.textZoom.value = sizes[it]; b.tabs.forEach { t -> t.web?.settings?.textZoom = sizes[it] } } }
         }
+        Group("Deep Thought") { Row42("KI und Stimme", remember(v, b.talk.version) { b.talk.ai.source }, lead = { ThoughtMark(24.dp, false) }, onClick = { b.talk.open(); b.talk.setup = true }) { Ic(Icons.chev, 16.dp, c.muted) } }
         Group("Suchen") { Row42("Suchmaschine", s.engine.value.label, Icons.search, onClick = { engine = true }) { Ic(Icons.chev, 16.dp, c.muted) }; if (s.engine.value.suggest != null) SwitchRow("Suchvorschläge beim Tippen", "Dafür gehen deine Eingaben an ${s.engine.value.label}, nie aus privaten Tabs", on = s.suggest.value) { s.suggest.value = it } }
         Group("Schutz") {
             SwitchRow("Werbung und Tracker blockieren", b.filter?.let { "%,d Regeln".format(java.util.Locale.GERMAN, it.size) }, Icons.shield, s.adblock.value) { s.adblock.value = it }

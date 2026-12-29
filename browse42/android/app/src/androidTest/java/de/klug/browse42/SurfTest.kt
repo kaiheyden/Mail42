@@ -31,7 +31,7 @@ class SurfTest {
     private val b get() = App.browser
     private lateinit var server: MockWebServer; private lateinit var root: String
     private lateinit var scenario: ActivityScenario<MainActivity>
-    private val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val asked = java.util.Collections.synchronizedList(mutableListOf<String>()); private val questions = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     private fun page(title: String, body: String) = MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setHeader("Cache-Control", "no-store").setBody("<!doctype html><html lang=de><meta name=viewport content='width=device-width'><title>$title</title><body style='font:17px sans-serif;padding:20px;color-scheme:light dark'>$body")
     @Before fun start() {
@@ -44,6 +44,9 @@ class SurfTest {
                     "/login" -> page("Anmelden", "<form action=/drin method=post><p><input id=u name=email autocomplete=username><p><input id=p type=password name=pass><p><button id=k>Anmelden</button></form>")
                     "/drin" -> page("Drin", "<h1>Willkommen</h1>")
                     "/blob" -> page("Blob", "<a id=d download='bericht.txt'>Laden</a><script>d.href=URL.createObjectURL(new Blob(['Hallo Welt'],{type:'text/plain'}))</script>")
+                    "/ki/v1/models" -> MockResponse().setBody("""{"data":[{"id":"claude-opus-5-6"},{"id":"claude-haiku-5-5"}]}""")
+                    "/ki/v1/messages" -> { questions += r.body.readUtf8(); val parts = "**Kurz gesagt:** Die Seite zeigt eine *Eins* und einen Link.\n\n- Der Link führt zur **Seite zwei**\n- Ganz unten steht das Wort `Nadel`\n\nMehr steht dort nicht. Keine Panik.".chunked(7)
+                        MockResponse().setHeader("content-type", "text/event-stream").setBody((parts.map { org.json.JSONObject().put("type", "content_block_delta").put("delta", org.json.JSONObject().put("type", "text_delta").put("text", it)).toString() } + """{"type":"message_delta","delta":{"stop_reason":"end_turn"}}""" + """{"type":"message_stop"}""").joinToString("") { "data: $it\n\n" }).throttleBody(400, 60, TimeUnit.MILLISECONDS) }
                     else -> MockResponse().setResponseCode(404).setBody("nichts")
                 } }
             }
@@ -105,6 +108,14 @@ class SurfTest {
         ui { b.load("http://127.0.0.1:9/") }; waitFor("Fehler") { b.active!!.error != null }; shot("fehlerseite")
         app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url("/eins"))).setPackage(app.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); waitFor("Link aus anderer App") { b.active!!.title == "Seite eins" && b.active!!.external }
         ui { b.finding = true; b.find("Nadel") }; waitFor("Treffer") { b.found == 1 to 1 }; shot("suche"); ui { b.stopFind() }
+    }
+    @Test fun deepThought() {
+        val t = b.talk; t.ai.urls = mapOf("claude" to "$root/ki"); ui { t.clear(); t.ai.forget(Thought.Provider.CLAUDE); t.version++ }; open("/eins", "Seite eins")
+        ui { t.open() }; shot("denken-einrichten"); t.ai.connect(Thought.Provider.CLAUDE, "geheim"); ui { t.version++; t.setup = false }; shot("denken-leer")
+        ui { t.ask("Fasse diese Seite kurz zusammen.", true) }; waitFor("Antwort") { !t.busy && t.turns.size == 2 }; assertEquals("Seite eins", ui { t.turns[0].note }); assertTrue(ui { t.turns[1].text.endsWith("Keine Panik.") }); assertTrue(questions[0].contains("Nadel")); shot("denken-antwort")
+        ui { t.ask("Und sonst?") }; waitFor("zweite Antwort") { !t.busy && t.turns.size == 4 }; assertEquals("Die Seite geht nur einmal mit", 1, Regex("<seite").findAll(questions[1]).count())
+        app.startActivity(Intent(Intent.ACTION_PROCESS_TEXT).setClassName(app.packageName, "${app.packageName}.Fragen").setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, "Eine markierte Stelle").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); waitFor("Auswahl") { t.selection == "Eine markierte Stelle" }
+        ui { t.clear(); t.selection = "Eine markierte Stelle" }; shot("denken-auswahl"); ui { t.clear(); t.ai.forget(Thought.Provider.CLAUDE); b.screen = Screen.WEB }
     }
     @Test fun ansichten() {
         ui { b.store.addBookmark("https://www.heise.de/", "heise online"); b.store.addBookmark("https://example.org/", "Projekt", "Arbeit"); b.passwords.save(Login("https://example.org", "kai", "x")); b.version++ }; open("/eins", "Seite eins")

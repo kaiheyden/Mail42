@@ -13,6 +13,7 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <queries>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="mailto" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
     <!-- Keine Sicherung in die Cloud: Verlauf und Passwörter bleiben auf dem Gerät. -->
@@ -27,6 +28,9 @@
             <intent-filter><action android:name="android.intent.action.WEB_SEARCH" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
             <intent-filter android:label="In Browse42 suchen"><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
         </activity>
+        <activity-alias android:name=".Fragen" android:targetActivity=".MainActivity" android:exported="true" android:label="Deep Thought">
+            <intent-filter><action android:name="android.intent.action.PROCESS_TEXT" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
+        </activity-alias>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.dateien" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/dateien" />
         </provider>

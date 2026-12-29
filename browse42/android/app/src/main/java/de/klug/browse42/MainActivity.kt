@@ -56,6 +56,13 @@ class MainActivity : ComponentActivity() {
     private val askRights = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> val f = rightsDone; rightsDone = null; f?.invoke(if (rightsAny) r.values.any { it } else r.values.all { it }) }
     private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val f = unlocked; unlocked = null; if (r.resultCode == RESULT_OK) { unlockedUntil = System.currentTimeMillis() + 60_000; f?.invoke() } }
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> val f = opened; opened = null; if (u != null) f?.invoke(u) }
+    private var said: ((String?) -> Unit)? = null
+    private val listen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val f = said; said = null; f?.invoke(r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()?.ifEmpty { null }) }
+    /** Spracheingabe von Android. Liefert null, wenn nichts gesagt wurde. */
+    fun hear(prompt: String, then: (String?) -> Unit) {
+        said = then; val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE").putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, prompt)
+        runCatching { listen.launch(i) }.onFailure { said = null; then(null); b.say("Auf diesem Handy gibt es keine Spracheingabe.") }
+    }
     private val role = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { b.version++ }
 
     private val downloaded = object : BroadcastReceiver() {
@@ -91,6 +98,8 @@ class MainActivity : ComponentActivity() {
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); handle(i) }
     private fun handle(i: Intent) {
+        // „Deep Thought“ im Menü über markiertem Text, auch in anderen Apps.
+        if (i.action == Intent.ACTION_PROCESS_TEXT) { val t = i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString(); if (!t.isNullOrBlank()) { b.editing = false; b.menu = false; b.active?.let { if (it.web == null) b.select(it) }; b.talk.open(t) }; return }
         val text = when (i.action) {
             Intent.ACTION_VIEW -> i.dataString?.takeIf(Urls::isWeb)
             Intent.ACTION_WEB_SEARCH -> i.getStringExtra("query")

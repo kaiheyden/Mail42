@@ -43,6 +43,7 @@ fun Sheets(b: Browser, a: MainActivity) {
         b.update?.let { v -> Row42("Neue Version $v", "Tippen zum Herunterladen", Icons.update, c.brand, onClick = leave { b.newTab(Browser.RELEASE + "Browse42.apk", false) }) }
         Item(Icons.plus, "Neuer Tab", leave { b.newTab(isPrivate = false) }); Item(Icons.mask, "Neuer privater Tab", leave { b.newTab(isPrivate = true) })
         if (b.canReopen()) Item(Icons.undo, "Geschlossenen Tab wieder öffnen", leave { b.reopen() })
+        Row42("Deep Thought", if (web) "Seite zusammenfassen, übersetzen, fragen" else null, lead = { ThoughtMark(24.dp, false) }, onClick = leave { b.talk.open() })
         Line()
         Item(Icons.clock, "Verlauf", leave { b.screen = Screen.HISTORY }); Item(Icons.star, "Lesezeichen", leave { b.screen = Screen.BOOKMARKS }); Item(Icons.down, "Downloads", leave { b.screen = Screen.DOWNLOADS }); Item(Icons.key, "Passwörter", leave { b.screen = Screen.PASSWORDS }); Item(Icons.screen, "Tabs von anderen Geräten", leave { b.screen = Screen.DEVICES })
         if (web && tab != null) {

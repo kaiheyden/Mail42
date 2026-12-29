@@ -19,7 +19,7 @@ function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, 
   return {
     info: (t) => ({ settings: b.store.settings(), engines: Object.entries(ENGINES).map(([id, e]) => ({ id, name: e.name })), dark: b.isDark(), isPrivate: t.win.isPrivate, version: app.getVersion(), chromium: process.versions.chrome, mac: process.platform === 'darwin', isDefault: app.isDefaultProtocolClient('https'), passwords: b.passwords.available(), downloadDir: b.store.get('downloadDir') || app.getPath('downloads') }),
     set: (_t, key, value) => {
-      if (['tiles', 'adblockOff', 'neverSave', 'downloadDir'].includes(key)) return;
+      if (['tiles', 'adblockOff', 'neverSave', 'downloadDir', 'reader'].includes(key)) return;
       b.store.set(key, value);
       if (key === 'theme') b.applyTheme();
       if (key === 'bookmarksBar') { b.bookmarksChanged(); b.buildMenu(); }

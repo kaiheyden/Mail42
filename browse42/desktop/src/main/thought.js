@@ -170,7 +170,8 @@ const READ_PAGE = `(() => {
   const body = document.body, all = clean(body && body.innerText);
   let best = '';
   for (const el of document.querySelectorAll('article, main, [role=main]')) { const t = clean(el.innerText); if (t.length > best.length) best = t; }
-  const text = best.length > 400 && best.length > all.length * 0.35 ? best : all;
+  if (globalThis.__b42lesen) best = clean(globalThis.__b42lesen.text); // im Lesemodus zählt der Artikel
+  const text = globalThis.__b42lesen || best.length > 400 && best.length > all.length * 0.35 ? best : all;
   return { title: document.title || '', url: location.href, text: text.slice(0, 400000), selection: clean(String(getSelection())).slice(0, 120000), pdf: document.contentType === 'application/pdf' };
 })()`;
 

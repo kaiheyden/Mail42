@@ -42,7 +42,7 @@ class Panel {
   pushSoon() { this.timer ??= setTimeout(() => { this.timer = null; this.push(); }, 50); }
   async readPage() {
     const t = this.win.active; if (!this.page() || !t.wc) return null;
-    const read = t.wc.executeJavaScriptInIsolatedWorld(4242, [{ code: READ_PAGE }]).catch(() => null);
+    const read = t.wc.executeJavaScriptInIsolatedWorld(999, [{ code: READ_PAGE }]).catch(() => null);
     return Promise.race([read, new Promise((r) => setTimeout(() => r(null), 5000))]);
   }
   /** Öffnet das Gespräch zu einer markierten Stelle. */

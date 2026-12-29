@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { WebContentsView, Menu, clipboard, dialog } = require('electron');
 const kekse = require('./kekse');
+const lesen = require('./lesen');
 const { prettyUrl, isWeb, isInternal, hostOf, searchUrl, ENGINES } = require('./urls');
 
 let nextId = 1;
@@ -67,10 +68,11 @@ class Tab {
     kekse.watch(wc, (url) => this.app.cookiesOff(url), (hidden) => { this.banner = hidden ? 'ausgeblendet' : 'abgelehnt'; });
     wc.on('page-favicon-updated', (_e, icons) => this.fetchIcon(icons));
     wc.on('did-start-loading', () => { this.loading = true; win().push(); });
-    wc.on('did-stop-loading', () => { this.loading = false; win().push(); win().saveSoon(); });
+    wc.on('did-stop-loading', () => { this.loading = false; win().push(); win().saveSoon(); lesen.check(this); });
+    wc.on('dom-ready', () => lesen.check(this));
     wc.on('did-start-navigation', (d) => {
       if (!d.isMainFrame || d.isSameDocument) return;
-      this.pendingUrl = d.url; this.blocked = 0; this.banner = '';
+      this.pendingUrl = d.url; this.readable = this.reading = false; this.blocked = 0; this.banner = '';
       win().closePopover(['prompt-perm', 'pw']);
     });
     wc.on('did-navigate', (_e, url, status) => {
@@ -86,7 +88,8 @@ class Tab {
     });
     wc.on('did-navigate-in-page', (_e, url, main) => {
       if (!main) return;
-      this.url = url; this.record(url, 200); win().push(); win().saveSoon();
+      if (this.reading && url.split('#')[0] !== this.url.split('#')[0]) lesen.toggle(this);
+      this.url = url; lesen.check(this, 800); this.record(url, 200); win().push(); win().saveSoon();
     });
     wc.on('did-fail-load', (_e, code, text, url, main) => {
       if (!main || code === -3 || code === -27) return;
@@ -180,7 +183,7 @@ class Tab {
     return {
       id: this.id, url: this.url, pretty: prettyUrl(this.url), title: this.title || prettyUrl(this.url) || 'Neuer Tab', icon: this.icon, pinned: this.pinned,
       loading: this.loading, audible: this.audible, muted: this.wc?.isAudioMuted() ?? false, internal: isInternal(this.url), start: this.url.startsWith('browse42://start'),
-      back: !this.restoring && (nav?.canGoBack() ?? false), forward: !this.restoring && (nav?.canGoForward() ?? false), blocked: this.blocked, crashed: this.crashed,
+      back: !this.restoring && (nav?.canGoBack() ?? false), forward: !this.restoring && (nav?.canGoForward() ?? false), blocked: this.blocked, readable: !!this.readable, reading: !!this.reading, crashed: this.crashed,
       zoom: Math.round((this.wc?.getZoomFactor() ?? 1) * 100), secure: /^https:/.test(this.url) && !this.failed && !this.app.certExceptions.has(hostOf(this.url)), web: isWeb(this.url), failed: !!this.failed,
     };
   }
@@ -239,6 +242,7 @@ class Tab {
       add('Neu laden', () => this.reload());
       sep();
       if (!isInternal(this.url)) {
+        if (this.readable) add(this.reading ? 'Lesemodus schließen' : 'Lesemodus', () => lesen.toggle(this));
         add('Seite per Mail senden', () => this.app.mailPage(this));
         add('Als PDF sichern …', () => this.app.savePdf(this));
         add('Drucken …', () => wc.print());

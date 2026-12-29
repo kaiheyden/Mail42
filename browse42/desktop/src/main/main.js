@@ -5,6 +5,7 @@ const { app, session, protocol, ipcMain, nativeTheme, Menu, shell, dialog, safeS
 const { Store } = require('./store');
 const { Sync } = require('./sync');
 const { Thought } = require('./thought');
+const lesen = require('./lesen');
 const { Win, MAC } = require('./window');
 const { AdBlock } = require('./adblock');
 const { Downloads } = require('./downloads');
@@ -27,6 +28,7 @@ app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|browse42|Brows
 const PERMISSIONS = { camera: 'die Kamera', microphone: 'das Mikrofon', 'camera+microphone': 'Kamera und Mikrofon', geolocation: 'deinen Standort', notifications: 'Mitteilungen', 'clipboard-read': 'die Zwischenablage', midi: 'MIDI-Geräte', midiSysex: 'MIDI-Geräte', 'idle-detection': 'deine Anwesenheit', 'storage-access': 'Cookies von anderen Seiten', 'window-management': 'deine Bildschirme' };
 const ALLOW = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock', 'mediaKeySystem', 'speaker-selection']);
 
+const READ_KEY = MAC ? 'Cmd+Alt+R' : 'F9';
 class Browser {
   constructor() {
     this.windows = []; this.lastWindow = null; this.uiByWc = new Map(); this.tabsByWc = new Map(); this.sessions = new Map(); this.certExceptions = new Map(); this.closedWindows = [];
@@ -334,6 +336,7 @@ class Browser {
       return api[name](tab, ...args);
     });
     ipcMain.on('pw', (e, name, data) => { try { this.passwordFlow.message(e, name, data); } catch (err) { console.warn('Passwortfeld:', err.message); } });
+    ipcMain.on('lesen', (e, what, v) => { const t = this.tabsByWc.get(e.sender.id); if (t && e.senderFrame === e.sender.mainFrame) lesen.message(t, what, v); });
     ipcMain.on('swipe', (e, dir) => { const t = this.tabsByWc.get(e.sender.id); if (t && t === t.win.active) dir === 'back' ? t.win.back() : t.win.forward(); });
   }
 
@@ -356,6 +359,7 @@ class Browser {
       { type: 'separator' },
       { label: `Zoom (${z} %)`, submenu: [show('Größer', key + '+Plus', () => t.zoom(1)), show('Kleiner', key + '+-', () => t.zoom(-1)), show('Normal', key + '+0', () => t.zoom(0))] },
       show('Deep Thought', key + '+Shift+D', () => w.panel.toggle(), { type: 'checkbox', checked: w.panel.open }),
+      show('Lesemodus', READ_KEY, () => lesen.toggle(t), { type: 'checkbox', checked: !!t?.reading, enabled: !!t?.readable || !!t?.reading }),
       show('In Seite suchen …', key + '+F', () => w.openFind(), { enabled: !!t?.wc }),
       show('Drucken …', key + '+P', () => t.wc.print(), { enabled: web }),
       { label: 'Als PDF sichern …', enabled: web, click: () => this.savePdf(t) },
@@ -387,7 +391,7 @@ class Browser {
       ] },
       { label: 'Bearbeiten', submenu: [{ role: 'undo', label: 'Rückgängig' }, { role: 'redo', label: 'Wiederholen' }, { type: 'separator' }, { role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' }, { role: 'pasteAndMatchStyle', label: 'Ohne Formatierung einfügen' }, { role: 'selectAll', label: 'Alles auswählen' }, { type: 'separator' }, item('In Seite suchen …', 'CmdOrCtrl+F', () => w()?.openFind())] },
       { label: 'Darstellung', submenu: [
-        item('Deep Thought', 'CmdOrCtrl+Shift+D', () => w()?.panel.toggle()), { type: 'separator' },
+        item('Deep Thought', 'CmdOrCtrl+Shift+D', () => w()?.panel.toggle()), item('Lesemodus', READ_KEY, () => t() && lesen.toggle(t())), { type: 'separator' },
         item('Neu laden', 'CmdOrCtrl+R', () => t()?.reload()), item('Ohne Zwischenspeicher neu laden', 'CmdOrCtrl+Shift+R', () => t()?.reload(true)), item('Stopp', MAC ? 'Cmd+.' : undefined, () => t()?.wc?.stop()), { type: 'separator' },
         item('Größer', 'CmdOrCtrl+Plus', () => t()?.zoom(1)), item('Kleiner', 'CmdOrCtrl+-', () => t()?.zoom(-1)), item('Originalgröße', 'CmdOrCtrl+0', () => t()?.zoom(0)), { type: 'separator' },
         { label: 'Lesezeichenleiste', type: 'checkbox', checked: this.store.get('bookmarksBar'), accelerator: 'CmdOrCtrl+Shift+B', click: () => { this.store.set('bookmarksBar', !this.store.get('bookmarksBar')); this.bookmarksChanged(); this.buildMenu(); } },

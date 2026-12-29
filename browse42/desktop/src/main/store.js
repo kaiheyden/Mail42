@@ -5,7 +5,7 @@ const { hostOf } = require('./urls');
 
 const DEFAULTS = {
   theme: 'system', engine: 'google', suggest: true, startup: 'restore', homeMode: 'panik',
-  bookmarksBar: true, adblock: true, adblockOff: [], cookieBanner: true, askDownload: false, downloadDir: '',
+  bookmarksBar: true, adblock: true, adblockOff: [], cookieBanner: true, reader: { size: 19, serif: false, theme: '', rate: 1 }, askDownload: false, downloadDir: '',
   savePasswords: true, spellcheck: true, neverSave: [],
   tiles: [
     { title: 'Google', url: 'https://www.google.com/' },

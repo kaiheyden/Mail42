@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { BrowserWindow, WebContentsView, Menu, screen, clipboard } = require('electron');
 const { Tab } = require('./tab');
+const lesen = require('./lesen');
 const { Panel } = require('./panel');
 const { resolveInput, prettyUrl, isWeb, isInternal, searchUrl, ENGINES, hostOf } = require('./urls');
 
@@ -232,7 +233,10 @@ class Win {
   }
 
   // ---------- Navigation ----------
-  back() { const h = this.active?.wc?.navigationHistory; if (h?.canGoBack() && !this.active.restoring) h.goBack(); }
+  back() {
+    if (this.active?.reading) return lesen.toggle(this.active);
+    const h = this.active?.wc?.navigationHistory; if (h?.canGoBack() && !this.active.restoring) h.goBack();
+  }
   forward() { const h = this.active?.wc?.navigationHistory; if (h?.canGoForward() && !this.active.restoring) h.goForward(); }
   historyMenu(dir) {
     const h = this.active?.wc?.navigationHistory; if (!h) return;
@@ -415,6 +419,7 @@ class Win {
       case 'downloads': return this.app.downloads.popover(this);
       case 'download-action': return this.app.downloads.action(this, a, b);
       case 'show-page': this.closePopover(); return this.openInternal(a);
+      case 'read': return lesen.toggle(t);
       case 'zoom-reset': return t.zoom(0);
       case 'copy-address': return clipboard.writeText(t.url);
       case 'maximize': return this.win.isMaximized() ? this.win.unmaximize() : this.win.maximize();

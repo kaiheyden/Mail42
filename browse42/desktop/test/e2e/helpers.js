@@ -1,4 +1,5 @@
 'use strict';
+const { artikel } = require('../artikel');
 const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -26,6 +27,7 @@ function site() {
     if (u.pathname === '/kekse') return send(html('Kekse', '<h1>Text</h1>' + wall('hinweis', [['Alle akzeptieren'], ['Alle ablehnen']])));
     if (u.pathname === '/kekse-nur-ja') return send(html('Nur ja', '<h1>Text</h1>' + wall('hinweis', [['Alle akzeptieren'], ['Einstellungen']])));
     if (u.pathname === '/kekse-bekannt') return send(html('Bekannt', '<h1>Text</h1><div id="onetrust-consent-sdk">' + wall('onetrust-banner-sdk', [['Zustimmen', 'id="onetrust-accept-btn-handler"'], ['Abgelehnt', 'id="onetrust-reject-all-handler"']]) + '</div>'));
+    if (u.pathname === '/artikel') { s.setHeader('content-security-policy', "style-src 'none'; script-src 'none'; require-trusted-types-for 'script'"); return send(html('Zweiundvierzig', artikel())); }
     if (u.pathname === '/boese') return send(html('Boese', '<a id=a href="browse42://einstellungen/">x</a><iframe src="browse42://passwoerter/"></iframe>'));
     return send(html('Seite ' + u.pathname, `<h1>Hallo ${u.pathname}</h1><p>Wort Wort Wort</p><img src="/ads/banner.js?ad=1"><a href=/zwei id=zwei>zwei</a>`));
   });

@@ -81,6 +81,8 @@ function drawBar() {
     site.replaceChildren(icon(sk), ...(a.web && a.shield && a.blocked ? [String(a.blocked)] : []));
     site.style.opacity = a.web && a.shield === false ? 0.5 : 1;
   }
+  $('read').hidden = !a.readable && !a.reading; $('read').classList.toggle('on', a.reading);
+  if (!$('read').firstChild) $('read').append(icon('read'));
   $('star').hidden = !a.web; $('star').classList.toggle('on', !!a.bookmarked);
   if (!$('star').firstChild) $('star').append(icon('star'));
   $('zoom').hidden = a.zoom === 100; $('zoom').textContent = a.zoom + ' %';
@@ -148,6 +150,7 @@ $('reload').onclick = (e) => cmd('reload', e.shiftKey);
 $('menu').onclick = () => cmd('menu');
 $('site').onclick = () => (S.active?.web ? cmd('site-info') : focusAddress());
 $('star').onclick = () => cmd('bookmark');
+$('read').onclick = () => cmd('read');
 $('zoom').onclick = () => cmd('zoom-reset');
 $('think').onclick = () => cmd('ai', 'toggle');
 $('downloads').onclick = () => cmd('downloads');

@@ -13,6 +13,8 @@ if (location.protocol === 'browse42:') {
 }
 
 function webPage() {
+  // Der Lesemodus läuft in derselben abgeschotteten Welt und meldet sich hierüber.
+  globalThis.__b42host = { save: (v) => ipcRenderer.send('lesen', 'save', v), closed: () => ipcRenderer.send('lesen', 'closed') };
   // ---------- Passwörter ----------
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 20 && r.height > 8 && getComputedStyle(el).visibility !== 'hidden'; };
   const inputs = (root) => [...root.querySelectorAll('input')].filter((i) => !i.disabled && !i.readOnly);

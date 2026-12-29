@@ -39,7 +39,7 @@ async function launch({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b42-')), ar
     // Ohne diesen Schalter fragt der Mac beim ersten Verschlüsseln nach dem Schlüsselbund, und im Test antwortet niemand.
     ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), `--data-dir=${dir}`, ...args], env: e });
   process.once('exit', () => { try { app.process().kill('SIGKILL'); } catch { /* schon beendet */ } });
-  const log = []; app.process().stderr.on('data', (d) => log.push(String(d)));
+  const log = []; app.process().stderr.on('data', (d) => { log.push(String(d)); if (/Unerwarteter Fehler/.test(d)) console.error(String(d)); });
   const shell = await until(() => app.windows().find((p) => p.url() === 'browse42://ui/shell.html'));
   await shell.waitForFunction(() => document.querySelectorAll('.tab').length > 0);
   await until(async () => app.windows().some((p) => p.url().includes('slot=popover')));

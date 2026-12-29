@@ -425,7 +425,9 @@ else {
     if (browser.downloads.running()) { e.preventDefault(); browser.downloads.confirmQuit().then((ok) => { if (ok) { browser.quitOk = true; app.quit(); } }); return; }
     browser.saveSession(); browser.quitting = true;
   });
-  app.on('will-quit', () => { if (browser.running) { browser.sync.stop(); browser.sessionFor(false).cookies.flushStore().catch(() => {}); browser.store.close(); } });
+  // Electron zeigt bei einem unerwarteten Fehler sonst ein Fenster und wartet, auch mitten im Beenden.
+  process.on('uncaughtException', (e) => { console.error('Unerwarteter Fehler:', e?.stack || e); });
+  app.on('will-quit', () => { browser.quitting = true; setTimeout(() => app.exit(0), 3000); if (browser.running) { browser.sync.stop(); browser.sessionFor(false).cookies.flushStore().catch(() => {}); browser.store.close(); } });
   app.on('certificate-error', (e, wc, url, error, cert, cb, isMain) => { e.preventDefault(); if (!isMain) return cb(browser.certExceptions.get(hostOf(url)) === cert.fingerprint); browser.certificateError(wc, url, error, cert).then(cb, () => cb(false)); });
   app.on('login', (e, wc, _details, auth, cb) => {
     const tab = browser.tabsByWc.get(wc?.id); if (!tab) return;

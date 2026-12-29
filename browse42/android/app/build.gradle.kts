@@ -43,7 +43,8 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     androidResources { noCompress += "bin" }
-    testOptions.unitTests.all { t -> System.getenv("ROBOLECTRIC_JARS")?.let { t.systemProperty("robolectric.offline", "true"); t.systemProperty("robolectric.dependency.dir", it) } }
+    // Maven Central bremst die Rechner von GitHub oft aus (429). Google spiegelt es offiziell.
+    testOptions.unitTests.all { t -> t.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"); System.getenv("ROBOLECTRIC_JARS")?.let { t.systemProperty("robolectric.offline", "true"); t.systemProperty("robolectric.dependency.dir", it) } }
 }
 
 dependencies {

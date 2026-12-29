@@ -89,6 +89,7 @@ fun Root(b: Browser, a: MainActivity) {
             Screens(b, a, last)
         }
         Sheets(b, a)
+        Dialogs()
         full?.let { f -> AndroidView({ FrameLayout(it).apply { setBackgroundColor(android.graphics.Color.BLACK) } }, Modifier.fillMaxSize(), update = { box -> if (f.first.parent !== box) { (f.first.parent as? ViewGroup)?.removeView(f.first); box.removeAllViews(); box.addView(f.first) } }) }
         ToastBar(b, Modifier.align(Alignment.BottomCenter))
     }

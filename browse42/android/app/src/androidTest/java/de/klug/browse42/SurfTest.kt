@@ -134,6 +134,29 @@ class SurfTest {
         ui { b.enter(Raum.KLUG); b.tabs.filter { it.space == Raum.KLUG }.forEach(b::close) }; assertEquals("Der Bereich bleibt offen", Raum.KLUG, ui { b.active!!.space })
         ui { val leer = b.active!!; b.enter(Raum.PRIVAT); b.close(leer) }; assertEquals(Raum.PRIVAT, ui { b.active!!.space })
     }
+    private fun node(text: String, clickable: Boolean = false): android.view.accessibility.AccessibilityNodeInfo? {
+        fun find(n: android.view.accessibility.AccessibilityNodeInfo?, up: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
+            n ?: return null; val hit = if (n.isClickable) n else up
+            if ((n.text?.toString() == text || n.contentDescription?.toString() == text) && n.isVisibleToUser) { val r = android.graphics.Rect(); n.getBoundsInScreen(r); if (r.height() > 10 && r.width() > 10) return if (clickable) hit else n }
+            for (i in 0 until n.childCount) find(n.getChild(i), hit)?.let { return it }
+            return null
+        }
+        return find(inst.uiAutomation.rootInActiveWindow, null)
+    }
+    private fun see(text: String) = waitFor("sichtbar: $text", 10) { node(text) != null }
+    private fun press(text: String) { waitFor("Knopf: $text", 10) { node(text, true) != null }; assertTrue(text, node(text, true)!!.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)); Thread.sleep(300) }
+    private fun back(gone: String) { inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); waitFor("zu: $gone", 10) { node(gone) == null } }
+    /** Bedient die Seiten von Hand: Jeder Dialog muss wirklich zu sehen sein. */
+    @Test fun dialogeSindSichtbar() {
+        open("/eins", "Seite eins"); ui { b.passwords.list().forEach { b.passwords.remove(it.id) }; b.version++; b.menu = true }; press("Passwörter"); see("Noch keine Passwörter")
+        press("Passwörter importieren"); see("CSV-Datei auswählen"); shot("passwort-import"); back("CSV-Datei auswählen")
+        press("Passwort anlegen"); see("Neues Passwort"); shot("passwort-neu"); back("Neues Passwort")
+        ui { b.passwords.save(Login("https://example.org", "kai@example.org", "geheim42")); b.version++ }; press("example.org"); see("Benutzername")
+        press("Passwort anzeigen"); see("geheim42"); press("Löschen"); see("Dieses Passwort wirklich löschen?"); press("Löschen"); waitFor("gelöscht") { b.passwords.list().isEmpty() }
+        ui { b.screen = Screen.HISTORY }; press("Browserdaten löschen"); see("Löschen"); shot("daten-loeschen"); back("Löschen")
+        ui { b.screen = Screen.SETTINGS }; press("Suchmaschine"); see("DuckDuckGo"); back("DuckDuckGo")
+        ui { b.screen = Screen.TABS }; press("Alle schließen"); see("Alle Tabs schließen?"); back("Alle Tabs schließen?"); ui { b.screen = Screen.WEB }
+    }
     @Test fun selbstErzeugteDatei() { open("/blob", "Blob"); tap("d"); waitFor("Datei") { b.store.downloads().any { it.name.startsWith("bericht") && it.name.endsWith(".txt") } }; tap("f"); waitFor("Datei, die gleich wieder freigegeben wird") { b.store.downloads().any { it.name.startsWith("sofort") && it.name.endsWith(".csv") } }; ui { b.screen = Screen.DOWNLOADS }; shot("downloads"); ui { b.screen = Screen.WEB; b.store.downloads().forEach { b.store.removeDownload(it.id) } } }
     @Test fun fehlerseiteUndLink() {
         ui { b.load("http://127.0.0.1:9/") }; waitFor("Fehler") { b.active!!.error != null }; shot("fehlerseite")

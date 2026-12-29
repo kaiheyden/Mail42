@@ -18,8 +18,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Offene Dialoge. Gezeichnet werden sie ganz oben im Fenster: In einer Liste, die schon den ganzen Platz füllt, blieben sie sonst unsichtbar. */
+private val dialogs = mutableStateListOf<@Composable () -> Unit>()
+@Composable
+fun Dialogs() { dialogs.forEach { d -> key(d) { d() } } }
 @Composable
 fun Dialog42(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val name by rememberUpdatedState(title); val close by rememberUpdatedState(onClose); val body by rememberUpdatedState(content)
+    DisposableEffect(Unit) { val d: @Composable () -> Unit = { DialogBox(name, { close() }) { body() } }; dialogs.add(d); onDispose { dialogs.remove(d) } }
+}
+@Composable
+private fun DialogBox(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler { onClose() }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Schließen", onClick = onClose).systemBarsPadding().imePadding().padding(22.dp), Alignment.Center) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.card).clickable(remember { MutableInteractionSource() }, null, enabled = false) {}.verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(14.dp)) { T(title, size = 20.sp, weight = 600); content() }

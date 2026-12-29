@@ -520,6 +520,8 @@ struct MailListView: View {
                 .padding(.leading, 16).padding(.trailing, 6)
                 .background(p.surface)
             }
+            // Leise Zeile, nur wenn die Ablage etwas braucht (z. B. ein neuer Ordner wartet auf ein Ja).
+            FilingHintStrip()
         }
     }
 

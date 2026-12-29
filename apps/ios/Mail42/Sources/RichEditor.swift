@@ -16,7 +16,7 @@ final class RichEditorState: ObservableObject {
     @Published var askLink = false
     /// Schrift und Größe an der Schreibmarke (Kai 27.12.2026: die Leiste zeigt den aktuellen Wert).
     @Published var fontName = "Standard"
-    @Published var sizeName = "12"
+    @Published var sizeName = "11"
 
     private func js(_ code: String) { web?.evaluateJavaScript(code, completionHandler: nil) }
 
@@ -138,8 +138,11 @@ struct RichEditor: UIViewRepresentable {
          for(var i=0;i<fs.length;i++){var f=fs[i],k=f.querySelectorAll('[style]');for(var j=0;j<k.length;j++)k[j].style.fontSize='';
           f.removeAttribute('size');f.style.fontSize=pend+'pt';}}
         function m42size(pt){restore();e.focus();pend=pt;document.execCommand('styleWithCSS',false,false);document.execCommand('fontSize',false,'7');m42fix();send();states();}
-        function m42pt(){var s=window.getSelection(),n=s.rangeCount?s.anchorNode:null;if(!n||!e.contains(n))n=e;if(n.nodeType===3)n=n.parentNode;
-         var px=parseFloat(getComputedStyle(n).fontSize)||16;return String(Math.round(px*0.75));}
+        function m42pt(){var s=window.getSelection();if(!s.rangeCount)return '';var n=s.anchorNode;if(n&&n.nodeType===3)n=n.parentNode;
+         while(n&&n!==e&&e.contains(n)){var f=n.style&&n.style.fontSize;
+          if(f){var v=parseFloat(f);if(v>0){if(f.indexOf('pt')>0)return String(Math.round(v));if(f.indexOf('px')>0)return String(Math.round(v*0.75));}}
+          n=n.parentNode;}
+         return '';}
         e.addEventListener('input',function(){m42fix();send();states();});
         document.addEventListener('selectionchange',function(){states();var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();});
         function m42set(h){e.innerHTML=h;}
@@ -281,7 +284,8 @@ struct FormatBar: View {
 
     /// Größe an der Schreibmarke in Punkt, wie der Editor sie meldet.
     static func sizeLabel(_ value: String) -> String {
-        guard let n = Int(value.trimmingCharacters(in: .whitespaces)), n > 0 else { return "12" }
+        // Ohne eigene Größe gilt 11, wie in der gesendeten Mail (wie Android).
+        guard let n = Int(value.trimmingCharacters(in: .whitespaces)), n > 0 else { return "11" }
         return String(n)
     }
     private static let colors: [(String, String)] = [
@@ -291,7 +295,7 @@ struct FormatBar: View {
 
     @State private var more = false
 
-    /// Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; der Rest klappt hinter „Aa“ auf.
+    /// Kai 13.12.2026: schmal, nur B, I, U, Größe, Farbfeld und Link; der Rest klappt hinter „Aa“ auf.
     var body: some View {
         VStack(spacing: 0) {
             if more {
@@ -302,11 +306,6 @@ struct FormatBar: View {
                                 Button(Self.fonts[i].0) { state.exec("fontName", Self.fonts[i].1) }
                             }
                         } label: { keyLabel(Text("Schrift: \(state.fontName) ▾")) }
-                        Menu {
-                            ForEach(Self.sizes, id: \.self) { pt in
-                                Button(String(pt)) { state.size(pt) }
-                            }
-                        } label: { keyLabel(Text("Größe: \(state.sizeName) ▾")) }
                         key(Text("S").strikethrough(), on: false, label: "Durchgestrichen") { state.exec("strikeThrough") }
                         key(Text("•  Liste"), on: false, label: "Aufzählung") { state.exec("insertUnorderedList") }
                         key(Text("1.  Liste"), on: false, label: "Nummerierte Liste") { state.exec("insertOrderedList") }
@@ -314,12 +313,18 @@ struct FormatBar: View {
                     }
                     .padding(.horizontal, 10).padding(.vertical, 2)
                 }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             HStack(spacing: 2) {
                 key(Text("B").bold(), on: state.bold, label: "Fett") { state.exec("bold") }
                 key(Text("I").italic(), on: state.italic, label: "Kursiv") { state.exec("italic") }
                 key(Text("U").underline(), on: state.underline, label: "Unterstrichen") { state.exec("underline") }
+                // Schriftgröße in Punkt gleich hinter B/I/U, damit sie auf dem Telefon sichtbar ist (wie Android 8eca7d4).
+                Menu {
+                    ForEach(Self.sizes, id: \.self) { pt in
+                        Button(String(pt)) { state.size(pt) }
+                    }
+                } label: { keyLabel(Text("\(state.sizeName) ▾")) }
+                .accessibilityLabel("Schriftgröße")
                 // Farbe ohne Wort: ein kleines Feld in der aktuellen Farbe, Antippen öffnet die Auswahl.
                 Menu {
                     ForEach(Self.colors.indices, id: \.self) { i in
@@ -333,12 +338,12 @@ struct FormatBar: View {
                     RoundedRectangle(cornerRadius: 5).fill(state.color ?? p.text)
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(p.separator, lineWidth: 1))
                         .frame(width: 18, height: 18)
-                        .frame(width: 40, height: 34).contentShape(Rectangle())
+                        .frame(width: 36, height: 34).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Schriftfarbe")
                 Button { state.saveSelection(); url = "https://"; state.askLink = true } label: {
                     Image(systemName: "link").font(.system(size: 17, weight: .medium)).foregroundColor(p.text)
-                        .frame(width: 40, height: 34).contentShape(Rectangle())
+                        .frame(width: 36, height: 34).contentShape(Rectangle())
                 }
                 .buttonStyle(FullTap())
                 .accessibilityLabel("Link einfügen")
@@ -349,7 +354,7 @@ struct FormatBar: View {
                             if checking { ProgressView().scaleEffect(0.8) }
                             else { Image(systemName: "textformat.abc.dottedunderline").font(.system(size: 18, weight: .medium)).foregroundColor(p.text) }
                         }
-                        .frame(width: 40, height: 34).contentShape(Rectangle())
+                        .frame(width: 36, height: 34).contentShape(Rectangle())
                     }
                     .buttonStyle(FullTap())
                     .disabled(checking)
@@ -358,14 +363,13 @@ struct FormatBar: View {
                 if let onSpark {
                     Button(action: onSpark) {
                         Image(systemName: "sparkle").font(.system(size: 19, weight: .medium)).foregroundColor(Color(hex: "#FF7A1A"))
-                            .frame(width: 40, height: 34).contentShape(Rectangle())
+                            .frame(width: 36, height: 34).contentShape(Rectangle())
                     }
                     .buttonStyle(FullTap())
                     .accessibilityLabel("Diktieren mit Deep Thought")
                 }
-                key(Text(more ? "Aa ▴" : "Aa ▾"), on: more, label: "Mehr Formatierung") {
-                    withAnimation(Motion.spec) { more.toggle() }
-                }
+                // Zusatzzeile ohne Animation, sonst springt die Leiste (Kai 27.12.2026).
+                key(Text("Aa"), on: more, label: "Mehr Formatierung") { more.toggle() }
             }
             .padding(.horizontal, 10).padding(.vertical, 2)
         }

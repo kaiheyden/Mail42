@@ -21,6 +21,8 @@ struct ReaderView: View {
     @State private var reload = 0
     @State private var tidy: AiTidy?
     @State private var tidyBusy = false
+    /// Was von den Anhängen dieser Mail abgelegt ist (kleine Marke auf der Kachel).
+    @State private var filed: [FiledItem] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -246,9 +248,16 @@ struct ReaderView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.separator, lineWidth: 1))
                     }
                     .buttonStyle(FullTap())
+                    .overlay(alignment: .topTrailing) {
+                        if let item = filed.first(where: { $0.index == UInt32(i) }) { FiledBadge(item: item).padding(5) }
+                    }
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
+        }
+        .task(id: "\(id)-\(model.filingVersion)") {
+            let mail = id
+            filed = await AppCore.quiet("Ablage", { $0.filingForMessage(messageId: mail) }) ?? []
         }
     }
 

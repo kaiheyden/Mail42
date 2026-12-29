@@ -151,6 +151,7 @@ struct RootView: View {
         case let .game(g): GameView(model: g)
         case let .rules(id): RulesView(fromMessage: id)
         case .contacts: ContactsView()
+        case .filing: FilingView()
         }
     }
 

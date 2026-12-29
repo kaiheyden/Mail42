@@ -54,6 +54,7 @@ struct SettingsView: View {
                         // Kai 13.12.2026: Regeln und Kontakte als eigene Seiten (wie Android).
                         link("Regeln", "Neue Mails automatisch einsortieren", "line.3.horizontal.decrease.circle") { app.go(.rules(0)) }
                         link("Kontakte", "Adressbuch ansehen und bearbeiten", "person.2") { app.go(.contacts) }
+                        link("Anhänge ablegen", "Automatisch in Google Drive, einen Ordner oder die eigene Cloud", "checkmark.icloud") { app.go(.filing) }
                     }
                 }
                 .padding(.bottom, 40)

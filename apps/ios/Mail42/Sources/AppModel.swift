@@ -22,12 +22,14 @@ enum Screen: Equatable {
     /// Regeln für neue Mails; ≠ 0 öffnet gleich eine neue Regel mit dem Absender dieser Mail.
     case rules(Int64)
     case contacts
+    /// Anhänge automatisch ablegen (Drive, Ordner, Nextcloud · HiDrive).
+    case filing
 
     static func == (a: Screen, b: Screen) -> Bool {
         switch (a, b) {
         case (.intro, .intro), (.welcome, .welcome), (.home, .home), (.mail, .mail), (.settings, .settings),
              (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox),
-             (.attachments, .attachments), (.contacts, .contacts):
+             (.attachments, .attachments), (.contacts, .contacts), (.filing, .filing):
             return true
         case let (.reader(x), .reader(y)): return x == y
         case let (.compose(x), .compose(y)): return x === y
@@ -59,6 +61,7 @@ enum Screen: Equatable {
         case .game: return "game"
         case let .rules(id): return "rules-\(id)"
         case .contacts: return "contacts"
+        case .filing: return "filing"
         }
     }
 }
@@ -1163,6 +1166,7 @@ final class AppModel: ObservableObject {
                     restSyncing = false
                     await refreshNow()
                     prefetchThenIndex()
+                    runFiling()
                 }
             }
             switch result {
@@ -1686,6 +1690,13 @@ final class AppModel: ObservableObject {
     @Published var aiReady = false
     /// Gelegentlicher Vorschlag, was sich aufzuräumen lohnt (nil = keiner).
     @Published var cleanupHint: CleanupHint?
+    /// Anhänge ablegen (FilingView.swift): leise Zeile über der Liste, leer wenn nichts zu tun ist.
+    @Published var filingHint = ""
+    /// Zählt hoch, wenn etwas abgelegt wurde (Ablage-Seite und Lesefenster laden dann neu).
+    @Published var filingVersion = 0
+    /// Die Anmeldung bei Google Drive läuft im Browser.
+    @Published var driveWaiting = false
+    var filingRunning = false
     /// Das letzte Aufräumen, solange es sich zurücknehmen lässt.
     @Published var cleanupLast = CleanupLast(count: 0, label: "")
 

@@ -44,10 +44,11 @@ fun Sheets(b: Browser, a: MainActivity) {
         Item(Icons.plus, "Neuer Tab", leave { b.newTab(isPrivate = false) }); Item(Icons.mask, "Neuer privater Tab", leave { b.newTab(isPrivate = true) })
         if (b.canReopen()) Item(Icons.undo, "Geschlossenen Tab wieder öffnen", leave { b.reopen() })
         Line()
-        Item(Icons.clock, "Verlauf", leave { b.screen = Screen.HISTORY }); Item(Icons.star, "Lesezeichen", leave { b.screen = Screen.BOOKMARKS }); Item(Icons.down, "Downloads", leave { b.screen = Screen.DOWNLOADS }); Item(Icons.key, "Passwörter", leave { b.screen = Screen.PASSWORDS })
+        Item(Icons.clock, "Verlauf", leave { b.screen = Screen.HISTORY }); Item(Icons.star, "Lesezeichen", leave { b.screen = Screen.BOOKMARKS }); Item(Icons.down, "Downloads", leave { b.screen = Screen.DOWNLOADS }); Item(Icons.key, "Passwörter", leave { b.screen = Screen.PASSWORDS }); Item(Icons.screen, "Tabs von anderen Geräten", leave { b.screen = Screen.DEVICES })
         if (web && tab != null) {
             Line()
             Item(Icons.search, "Auf der Seite suchen", leave { b.finding = true })
+            Item(Icons.send, "An Gerät senden", leave { if (b.sync.on && b.sync.devices().isNotEmpty()) b.ask(Ask.Send(url, tab.name)) else b.screen = Screen.DEVICES })
             SwitchRow("Computer-Ansicht", null, Icons.screen, tab.desktop) { on -> tab.desktop = on; tab.web?.let { Web.applyAgent(it, on); it.reload() }; b.menu = false }
             Item(Icons.home, "Zum Startbildschirm hinzufügen", leave { a.pin(tab) }); Item(Icons.print, "Drucken oder als PDF sichern", leave { a.print(tab) })
         }
@@ -109,6 +110,7 @@ private fun AskSheet(b: Browser, a: MainActivity, ask: Ask) {
             Field(title, { title = it }, "Name"); Field(folder, { folder = it }, "Ordner (leer lassen für keinen)")
             Buttons("Entfernen", "Fertig", onNo = { b.store.removeBookmark(ask.mark.id); b.version++; done() }) { b.store.updateBookmark(ask.mark.copy(title = title.ifBlank { ask.mark.title }, folder = folder.trim())); b.version++; done() }
         }
+        is Ask.Send -> Question("An welches Gerät?", ask.title) { Column { b.sync.devices().forEach { d -> Row42(d.name, ago(d.at), osIcon(d.os), onClick = { done(); if (b.sync.send(d.id, ask.url, ask.title)) b.say("Geschickt an ${d.name}") }) } } }
         is Ask.Link -> {
             val tab = b.active
             ask.url?.takeIf(Urls::isWeb)?.let { u ->

@@ -49,12 +49,12 @@ fun Screens(b: Browser, a: MainActivity, s: Screen) {
     BackHandler(b.screen != Screen.WEB) { b.screen = Screen.WEB; b.active?.let { if (it.web == null) b.select(it) } }
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
         Column(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(c.page).clickable(enabled = false) {}.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
-            when (s) { Screen.TABS -> Tabs(b); Screen.HISTORY -> History(b); Screen.BOOKMARKS -> Bookmarks(b, a); Screen.DOWNLOADS -> DownloadList(b); Screen.PASSWORDS -> PasswordList(b, a); Screen.SETTINGS -> SettingsPage(b, a); Screen.WEB -> {} }
+            when (s) { Screen.TABS -> Tabs(b); Screen.DEVICES -> Devices(b, a); Screen.HISTORY -> History(b); Screen.BOOKMARKS -> Bookmarks(b, a); Screen.DOWNLOADS -> DownloadList(b); Screen.PASSWORDS -> PasswordList(b, a); Screen.SETTINGS -> SettingsPage(b, a); Screen.WEB -> {} }
         }
     }
 }
 @Composable
-private fun Head(b: Browser, title: String, actions: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Head(b: Browser, title: String, actions: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     IconBtn(Icons.back, "Zurück") { b.screen = Screen.WEB }; T(title, Modifier.weight(1f).padding(start = 4.dp), 24.sp, weight = 600, lines = 1, spacing = (-.5).sp); actions()
 }
 @Composable
@@ -218,6 +218,7 @@ private fun SettingsPage(b: Browser, a: MainActivity) {
         Group("Passwörter") { SwitchRow("Passwörter merken", "Browse42 fragt nach dem Anmelden. Ausschalten, wenn du zum Beispiel Enpass benutzt.", Icons.key, s.savePasswords.value) { s.savePasswords.value = it }
             Row42("Enpass oder anderer Passwort-Manager", "Öffnet die Android-Einstellung für automatisches Ausfüllen", onClick = { runCatching { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:none"))) }.onFailure { b.say("Diese Einstellung gibt es auf deinem Handy nicht.") } }) { Ic(Icons.chev, 16.dp, c.muted) }
             s.neverSave.value.sorted().forEach { o -> Row42(Urls.bareHost(o), "Wird nie gemerkt") { IconBtn(Icons.close, "Ausnahme entfernen", size = 17.dp, color = c.muted) { s.neverSave.value -= o } } } }
+        Group("Geräte") { Row42("Tabs und Verlauf abgleichen", if (b.sync.on) "Eingerichtet mit ${b.sync.mail}" else "Verschlüsselt über dein Postfach", Icons.screen, onClick = { b.screen = Screen.DEVICES }) { Ic(Icons.chev, 16.dp, c.muted) } }
         Group("Tabs") { SwitchRow("Tabs beim Start wieder öffnen", on = s.restore.value) { s.restore.value = it } }
         val rights = remember(v) { b.store.permissions() }
         if (rights.isNotEmpty()) Group("Erlaubnisse") { rights.forEach { (o, k, ok) -> Row42(Urls.bareHost(o), "${kindName(k)}: ${if (ok) "erlaubt" else "verboten"}") { IconBtn(Icons.close, "Vergessen", size = 17.dp, color = c.muted) { b.store.removePermission(o, k); b.version++ } } } }

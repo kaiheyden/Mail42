@@ -104,8 +104,12 @@ class MainActivity : ComponentActivity() {
         b.active?.external = i.action != Intent.ACTION_MAIN && i.getStringExtra("from") == null
     }
 
-    override fun onStart() { super.onStart(); b.tabs.forEach { it.web?.onResume() }; b.active?.web?.resumeTimers() }
-    override fun onStop() { super.onStop(); b.shoot(); b.tabs.forEach { it.web?.onPause() }; b.active?.web?.pauseTimers(); b.save(); CookieManager.getInstance().flush(); unlockedUntil = 0 }
+    private var pause: Runnable? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    override fun onStart() { super.onStart(); pause?.let(main::removeCallbacks); pause = null; b.sync.start(); b.sync.now(); b.tabs.forEach { it.web?.onResume() }; b.active?.web?.resumeTimers() }
+    override fun onStop() { super.onStop(); b.shoot(); b.tabs.forEach { it.web?.onPause() }; b.active?.web?.pauseTimers(); b.save()
+        // Noch kurz Zeit, den letzten Stand zu schicken. Danach ruht die Verbindung und braucht keinen Strom.
+        b.sync.now(); pause = Runnable { b.sync.stop() }.also { main.postDelayed(it, 8000) }; CookieManager.getInstance().flush(); unlockedUntil = 0 }
     override fun onDestroy() {
         unregisterReceiver(downloaded)
         if (Web.activity === this) { b.asks.toList().forEach { it.cancel() }; b.asks.clear(); b.fullscreen = null; files?.onReceiveValue(null); b.sleepAll(); Web.activity = null }

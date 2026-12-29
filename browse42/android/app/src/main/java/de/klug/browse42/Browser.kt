@@ -75,11 +75,12 @@ sealed class Ask {
     class External(val host: String, val app: String, val open: () -> Unit) : Ask()
     class SavePassword(val origin: String, val username: String, val password: String, val update: Boolean) : Ask()
     class Bookmark(val mark: de.klug.browse42.Bookmark, val added: Boolean) : Ask()
+    class Send(val url: String, val title: String) : Ask()
     class Link(val url: String?, val image: String?) : Ask()
     fun cancel() { when (this) { is Permission -> answer(null); is Certificate -> handler.cancel(); is Login -> handler.cancel(); else -> {} } }
 }
 
-enum class Screen { WEB, TABS, HISTORY, BOOKMARKS, DOWNLOADS, PASSWORDS, SETTINGS }
+enum class Screen { WEB, TABS, DEVICES, HISTORY, BOOKMARKS, DOWNLOADS, PASSWORDS, SETTINGS }
 enum class Kind { SEARCH, URL, TAB, BOOKMARK, HISTORY }
 data class Suggestion(val kind: Kind, val text: String, val sub: String, val url: String, val tab: Tab? = null, val typed: Boolean = false)
 class Toast(val text: String, val label: String?, val action: (() -> Unit)?)
@@ -95,7 +96,6 @@ class Settings(context: Context) {
     val savePasswords = flag("savePasswords", true)
     val restore = flag("restore", true)
     val panic = flag("panic", true)
-    val tilesTouched = flag("tilesTouched", false)
     val engine = Pref(Engine.entries.getOrElse(p.getInt("engine", 0)) { Engine.GOOGLE }) { p.edit { putInt("engine", it.ordinal) } }
     /** 0 = wie System, 1 = hell, 2 = dunkel */
     val theme = Pref(p.getInt("theme", 0)) { p.edit { putInt("theme", it) } }
@@ -110,6 +110,13 @@ class Browser(val app: Application) {
     val store = Store(app)
     val settings = Settings(app)
     val passwords = Passwords(store)
+    val sync = Sync(store, KeystoreVault(), object : Sync.Hooks {
+        override fun tabs() = shared
+        override fun opened(url: String, title: String, from: String) { scope.launch { val t = newTab(url, false, background = active?.url?.isNotEmpty() == true); say("Von $from: ${title.ifBlank { Urls.pretty(url) }}", if (active === t) null else "Ansehen") { select(t) } } }
+        override fun changed() { scope.launch { version++ } }
+    }, if (BuildConfig.DEBUG) TestTrust.factory() else null)
+    /** Offene Tabs für die anderen Geräte, ohne private. Wird im Hauptthread gesetzt und vom Abgleich gelesen. */
+    @Volatile private var shared: List<RemoteTab> = emptyList()
     val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
     @Volatile var filter: AdFilter? = null
     val filterReady = Job()
@@ -133,13 +140,14 @@ class Browser(val app: Application) {
     private val privatePermissions = HashMap<String, Boolean>()
     private var closed: SavedTab? = null
 
-    init { scope.launch { loadFilter() } }
+    init { store.sync = sync; scope.launch { loadFilter() } }
 
     // ---------- Filter ----------
     private suspend fun loadFilter() = withContext(Dispatchers.IO) {
+        // Im Paket heißt die Liste .bin, weil Android Dateien mit .gz beim Bauen heimlich auspackt.
         val own = File(app.filesDir, "filter.txt.gz")
         filter = runCatching { AdFilter.load(GZIPInputStream(own.inputStream()).bufferedReader()).also { check(it.size > 20000) } }
-            .getOrElse { runCatching { AdFilter.load(GZIPInputStream(app.assets.open("filter.txt.gz")).bufferedReader()) }.getOrNull() }
+            .getOrElse { runCatching { AdFilter.load(GZIPInputStream(app.assets.open("filter.bin")).bufferedReader()) }.getOrNull() }
         filterReady.complete()
         val age = System.currentTimeMillis() - maxOf(own.lastModified(), app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime)
         if (age > 7 * 864e5) runCatching {
@@ -206,7 +214,8 @@ class Browser(val app: Application) {
     fun sleepAll() { tabs.forEach { t -> t.web?.let { w -> val s = Bundle(); val ok = w.saveState(s) != null; drop(t); if (ok) t.state = s } } }
     fun save() {
         val list = tabs.filter { !it.isPrivate && it.url.isNotEmpty() }.map { SavedTab(it.url, it.title, it === active) }
-        scope.launch(Dispatchers.IO) { runCatching { store.saveTabs(list) } }
+        shared = list.map { RemoteTab(it.url, it.title) }
+        scope.launch(Dispatchers.IO) { runCatching { store.saveTabs(list); sync.tabsChanged() } }
     }
     fun neighbour(step: Int) { val same = tabs.filter { it.isPrivate == active?.isPrivate }; val i = same.indexOf(active) + step; same.getOrNull(i)?.let { shoot(); select(it) } }
 
@@ -247,8 +256,8 @@ class Browser(val app: Application) {
     // ---------- Seiten ----------
     fun loadIcon(t: Tab) { val h = Urls.host(t.url); scope.launch { val b = withContext(Dispatchers.IO) { iconFor(h) }; if (Urls.host(t.url) == h) t.icon = b } }
     fun iconFor(host: String): Bitmap? = store.icon(host)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
-    fun tiles(): List<Tile> = store.tiles().ifEmpty { if (settings.tilesTouched.value) emptyList() else listOf(Tile("Google", "https://www.google.de/"), Tile("YouTube", "https://www.youtube.com/"), Tile("Maps", "https://www.google.de/maps"), Tile("Wikipedia", "https://de.wikipedia.org/"), Tile("Tagesschau", "https://www.tagesschau.de/")) }
-    fun saveTiles(list: List<Tile>) { settings.tilesTouched.value = true; store.saveTiles(list); version++ }
+    fun tiles(): List<Tile> = store.tiles()
+    fun saveTiles(list: List<Tile>) { store.saveTiles(list); version++ }
     fun toggleBookmark() {
         val t = active ?: return; val have = store.bookmark(t.url)
         if (have == null) { store.addBookmark(t.url, t.name); version++ }
@@ -345,7 +354,7 @@ class Browser(val app: Application) {
 
     // ---------- Aufräumen, Version ----------
     fun clear(history: Long?, cookies: Boolean, cache: Boolean) {
-        if (history != null) store.clearHistory(history)
+        if (history != null) scope.launch(Dispatchers.IO) { store.clearHistory(history); version++ }
         if (cookies) { android.webkit.CookieManager.getInstance().apply { removeAllCookies(null); flush() }; android.webkit.WebStorage.getInstance().deleteAllData() }
         if (cache) (active?.web ?: tabs.firstNotNullOfOrNull { it.web })?.clearCache(true) ?: WebView(app).apply { clearCache(true); destroy() }
         version++; say("Gelöscht")

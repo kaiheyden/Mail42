@@ -26,6 +26,7 @@ class Store(context: Context, name: String? = "browse42.db") : SQLiteOpenHelper(
             "CREATE TABLE downloads(id INTEGER PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, at INTEGER NOT NULL)",
             "CREATE TABLE permissions(origin TEXT NOT NULL, kind TEXT NOT NULL, allow INTEGER NOT NULL, PRIMARY KEY(origin, kind))",
             "CREATE TABLE passwords(id INTEGER PRIMARY KEY, origin TEXT NOT NULL, username TEXT NOT NULL, secret BLOB NOT NULL, note BLOB, at INTEGER NOT NULL, UNIQUE(origin, username))",
+            "CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT NOT NULL)", "CREATE TABLE sync_out(id INTEGER PRIMARY KEY, event TEXT NOT NULL)",
         ).forEach(db::execSQL)
         listOf(Tile("Google", "https://www.google.com/"), Tile("YouTube", "https://m.youtube.com/"), Tile("Maps", "https://www.google.com/maps"), Tile("Wikipedia", "https://de.wikipedia.org/"), Tile("Tagesschau", "https://www.tagesschau.de/"))
             .forEachIndexed { i, t -> db.execSQL("INSERT INTO tiles VALUES(?,?,?)", arrayOf<Any>(i, t.title, t.url)) }
@@ -39,16 +40,33 @@ class Store(context: Context, name: String? = "browse42.db") : SQLiteOpenHelper(
     private fun like(q: String) = "%" + q.replace(Regex("[\\\\%_]"), "\\\\$0") + "%"
 
     // Verlauf
-    fun addVisit(url: String, title: String, typed: Boolean, at: Long = System.currentTimeMillis()) = tx {
+    /** Meldet dem Abgleich, was hier passiert ist. Was von anderen Geräten kommt, geht direkt über putVisit und drop…. */
+    var sync: Sync? = null
+    fun addVisit(url: String, title: String, typed: Boolean, at: Long = System.currentTimeMillis()) { tx { putVisit(url, title, typed, at) }; sync?.visit(url, at) }
+    fun putVisit(url: String, title: String, typed: Boolean, at: Long) {
         val known = all("SELECT 1 FROM pages WHERE url=?", url) { 1 }.isNotEmpty()
-        if (known) run("UPDATE pages SET visits=visits+1, typed=typed+?, last=?, title=CASE WHEN ?<>'' THEN ? ELSE title END WHERE url=?", if (typed) 1 else 0, at, title, title, url)
+        if (known) run("UPDATE pages SET visits=visits+1, typed=typed+?, last=MAX(last,?), title=CASE WHEN ?<>'' THEN ? ELSE title END WHERE url=?", if (typed) 1 else 0, at, title, title, url)
         else run("INSERT INTO pages VALUES(?,?,1,?,?)", url, title, if (typed) 1 else 0, at)
         run("INSERT INTO visits(url,at) VALUES(?,?)", url, at)
     }
     fun setTitle(url: String, title: String) = run("UPDATE pages SET title=? WHERE url=?", title, url)
-    fun history(q: String = "", limit: Int = 500) = all("SELECT v.id, v.url, p.title, v.at FROM visits v JOIN pages p ON p.url=v.url WHERE v.url LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\' ORDER BY v.id DESC LIMIT $limit", like(q), like(q)) { Visit(it.getLong(0), it.getString(1), it.getString(2), it.getLong(3)) }
-    fun deleteVisit(id: Long) = tx { run("DELETE FROM visits WHERE id=?", id); run("DELETE FROM pages WHERE url NOT IN (SELECT url FROM visits)") }
-    fun clearHistory(since: Long = 0) = tx { run("DELETE FROM visits WHERE at>=?", since); run("DELETE FROM pages WHERE url NOT IN (SELECT url FROM visits)"); run("DELETE FROM icons") }
+    fun history(q: String = "", limit: Int = 500) = all("SELECT v.id, v.url, p.title, v.at FROM visits v JOIN pages p ON p.url=v.url WHERE v.url LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\' ORDER BY v.at DESC, v.id DESC LIMIT $limit", like(q), like(q)) { Visit(it.getLong(0), it.getString(1), it.getString(2), it.getLong(3)) }
+    fun deleteVisit(id: Long) { val (url, at) = all("SELECT url, at FROM visits WHERE id=$id") { it.getString(0) to it.getLong(1) }.firstOrNull() ?: return; tx { dropVisit(url, at) }; sync?.removed(url, at) }
+    fun dropVisit(url: String, at: Long) { run("DELETE FROM visits WHERE url=? AND at=?", url, at); run("DELETE FROM pages WHERE url=? AND NOT EXISTS(SELECT 1 FROM visits WHERE url=?)", url, url) }
+    fun dropRange(from: Long, to: Long) { run("DELETE FROM visits WHERE at>=? AND at<=?", from, to); run("DELETE FROM pages WHERE url NOT IN (SELECT url FROM visits)") }
+    fun hasVisit(url: String, at: Long) = all("SELECT 1 FROM visits WHERE url=? AND at=$at", url) { 1 }.isNotEmpty()
+    fun visitsSince(at: Long, limit: Int) = all("SELECT url, at FROM visits WHERE at>$at ORDER BY at DESC LIMIT $limit") { it.getString(0) to it.getLong(1) }.reversed()
+    fun title(url: String) = all("SELECT title FROM pages WHERE url=?", url) { it.getString(0) }.firstOrNull() ?: ""
+
+    // Abgleich: Einstellungen und was noch hinausmuss
+    fun kv(k: String) = all("SELECT v FROM kv WHERE k=?", k) { it.getString(0) }.firstOrNull()
+    fun setKv(k: String, v: String?) = if (v == null) run("DELETE FROM kv WHERE k=?", k) else run("INSERT OR REPLACE INTO kv VALUES(?,?)", k, v)
+    fun addOut(event: String) = run("INSERT INTO sync_out(event) VALUES(?)", event)
+    fun out(limit: Int) = all("SELECT id, event FROM sync_out ORDER BY id LIMIT $limit") { it.getLong(0) to it.getString(1) }
+    fun clearOut(to: Long = Long.MAX_VALUE) = run("DELETE FROM sync_out WHERE id<=?", to)
+    fun dropOutVisits() = run("DELETE FROM sync_out WHERE event LIKE '%\"k\":\"v\"%'")
+
+    fun clearHistory(since: Long = 0) { tx { dropRange(since, Long.MAX_VALUE); run("DELETE FROM icons") }; sync?.cleared(since) }
 
     /** Treffer für die Adresszeile: häufig und kürzlich besucht zuerst, jedes Wort muss vorkommen. */
     fun searchPages(q: String, limit: Int = 5): List<Page> {

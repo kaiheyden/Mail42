@@ -55,12 +55,30 @@ class LogicTest {
         assertTrue(f.css(p).contains(".werbung{")); assertTrue(f.css("https://andere.de").contains("#kasten{")); assertFalse(f.css("https://sub.seite.de").contains(".werbung{")); assertFalse(f.css(p).contains("egal"))
     }
     @Test fun echteListeSchnellUndOhneFehlgriffe() {
-        val gz = java.io.File("src/main/assets/filter.txt.gz"); val t0 = System.nanoTime()
+        val gz = java.io.File("src/main/assets/filter.bin"); val t0 = System.nanoTime()
         val f = AdFilter.load(java.util.zip.GZIPInputStream(gz.inputStream()).bufferedReader()); val load = (System.nanoTime() - t0) / 1_000_000
         val page = "https://www.heise.de/"
         for (u in listOf("https://securepubads.g.doubleclick.net/tag/js/gpt.js", "https://www.google-analytics.com/analytics.js", "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")) assertTrue(u, f.blocks(u, page, AdFilter.typeOf(u, "*/*")))
         for (u in listOf("https://www.heise.de/assets/main.js", "https://fonts.gstatic.com/s/inter.woff2", "https://de.wikipedia.org/w/load.php?x=1", "https://accounts.google.com/gsi/client", "https://i.ytimg.com/vi/a/hq.jpg")) assertFalse(u, f.blocks(u, page, AdFilter.typeOf(u, "*/*")))
         val t1 = System.nanoTime(); repeat(2000) { f.blocks("https://www.heise.de/assets/akwa/v$it/js/main.min.js?id=abc$it", page, AdFilter.SCRIPT) }
         println("Regeln ${f.size}, laden $load ms, je Anfrage ${(System.nanoTime() - t1) / 2_000_000} µs, ohne Schlüsselwort ${f.javaClass}")
+    }
+
+    @Test fun nachrichtVomRechnerIstLesbar() {
+        val raw = javaClass.getResource("/vom-rechner.txt")!!.readBytes(); val key = Sealed.key("abcd efgh jklm npqr stuv wxyz")
+        val m = Sealed.unseal(key, raw)!!; assertEquals("geraet-1234", m.dev); assertEquals("https://ü.example/", m.data!!.getJSONArray("events").getJSONObject(0).getString("u"))
+        assertEquals(null, Sealed.unseal(Sealed.key(Sealed.newCode()), raw)!!.data)
+        val own = Sealed.unseal(key, Sealed.seal(key, "handy-5678", "state", org.json.JSONObject().put("name", "Händy")))!!; assertEquals("Händy", own.data!!.getString("name")); assertEquals(29, Sealed.newCode().length)
+    }
+    /** Nur wenn ein Postfach zum Prüfen bereitsteht (IMAP_TEST=Port). */
+    @Test fun postfach() {
+        val port = System.getenv("IMAP_TEST")?.toInt() ?: return
+        val trust = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(null, arrayOf(object : javax.net.ssl.X509TrustManager { override fun checkClientTrusted(c: Array<java.security.cert.X509Certificate>, a: String) = Unit; override fun checkServerTrusted(c: Array<java.security.cert.X509Certificate>, a: String) = Unit; override fun getAcceptedIssuers() = emptyArray<java.security.cert.X509Certificate>() }), null) }.socketFactory
+        fun client() = Imap("127.0.0.1", port, "kai@example.com", "geheim", trust).apply { connect(); login(); open("Browse42") }
+        val a = client(); val b = client(); a.remove(a.fetch("1:*").map { it.uid }); val key = Sealed.key("A".repeat(24))
+        val t0 = System.nanoTime(); val waiter = Thread { b.idle(20000) }.apply { start() }; Thread.sleep(400)
+        a.append(Sealed.seal(key, "handy-5678", "state", org.json.JSONObject().put("name", "x".repeat(200000)))); waiter.join(8000); assertTrue("Warten endet, sobald etwas ankommt", !waiter.isAlive && System.nanoTime() - t0 < 6e9)
+        val got = b.fetch("1:*"); assertEquals(1, got.size); assertEquals(200000, Sealed.unseal(key, got[0].raw)!!.data!!.getString("name").length); assertEquals("handy-5678", b.heads().single().second)
+        val w2 = Thread { b.idle(20000) }.apply { start() }; Thread.sleep(300); b.poke(); w2.join(4000); assertTrue("Anstoßen beendet das Warten", !w2.isAlive); b.idle(700); b.remove(got.map { it.uid }); assertEquals(0, b.fetch("1:*").size); a.close(); b.close()
     }
 }

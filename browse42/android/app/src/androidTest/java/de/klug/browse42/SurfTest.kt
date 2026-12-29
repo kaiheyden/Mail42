@@ -66,7 +66,7 @@ class SurfTest {
         val at = IntArray(2); ui { b.active!!.web!!.getLocationOnScreen(at) }; val t = android.os.SystemClock.uptimeMillis()
         for ((d, a) in listOf(0L to 0, 60L to 1)) { val e = android.view.MotionEvent.obtain(t, t + d, a, at[0] + r[0], at[1] + r[1], 0); e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; inst.uiAutomation.injectInputEvent(e, true); e.recycle(); Thread.sleep(60) }
     }
-    private fun shot(name: String) = runCatching { Thread.sleep(700); File(app.getExternalFilesDir(null), "$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    private fun shot(name: String) = runCatching { Thread.sleep(700); File(app.getExternalFilesDir(null), "$name.jpg").outputStream().use { inst.uiAutomation.takeScreenshot().let { s -> Bitmap.createScaledBitmap(s, 540, s.height * 540 / s.width, true) }.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
 
     @Test fun surfenZurueckUndVerlauf() {
         shot("start"); open("/eins", "Seite eins"); shot("seite"); tap("l"); waitFor("zwei") { b.active!!.title == "Seite zwei" }

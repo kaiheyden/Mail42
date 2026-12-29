@@ -10,4 +10,4 @@ base=https://raw.githubusercontent.com
   for f in adservers general_block specific_block specific_hide; do curl -fsSL $base/easylist/easylistgermany/master/easylistgermany/easylistgermany_$f.txt || true; done
 } | grep -v -E '^!|^\[|#\?#|#\$#|#%#|\$.*(redirect|removeparam|csp=|replace=)' | grep -v -E '^##' > /tmp/filter.txt
 wc -l /tmp/filter.txt
-gzip -9 -n -c /tmp/filter.txt > app/src/main/assets/filter.txt.gz
+gzip -9 -n -c /tmp/filter.txt > app/src/main/assets/filter.bin

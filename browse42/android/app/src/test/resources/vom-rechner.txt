@@ -1,0 +1,13 @@
+From: Browse42 <browse42@localhost>
+To: Browse42 <browse42@localhost>
+Subject: Browse42 Abgleich (nicht loeschen)
+Date: Tue, 29 Dec 2026 17:50:21 +0000
+Message-ID: <e5715b06-53fe-46d8-80d7-41159dbe12e2@browse42>
+X-Browse42: geraet-1234 log
+MIME-Version: 1.0
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+
+1ANkssg4uy/VeT78s5awfA7+SjguK+rB37OaF6nNYB/xdghjXvr7onNEkIIgN8zit5NkrItvAmNv
+KZB33tC3qVyh1ZRKAevDy1sRaHFhmjjmUQ==
+

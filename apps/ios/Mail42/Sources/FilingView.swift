@@ -680,7 +680,7 @@ enum LocalFiling {
     static func save(_ url: URL) -> String? {
         let ok = url.startAccessingSecurityScopedResource()
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? url.bookmarkData(options: [], includingResourceValuesAndRelativeTo: nil, relativeTo: nil) else { return nil }
+        guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else { return nil }
         guard (try? data.write(to: store)) != nil else { return nil }
         return marker + url.lastPathComponent
     }

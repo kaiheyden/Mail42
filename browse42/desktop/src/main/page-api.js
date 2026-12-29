@@ -101,6 +101,13 @@ function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, 
       return { added, skipped: parsed.skipped, deleted: d.response === 0 };
     },
 
+    // Geräte
+    sync: () => b.sync.status(),
+    syncSetup: async (_t, v) => { if (!safeStorage.isEncryptionAvailable()) return { error: 'Der sichere Speicher des Systems ist nicht verfügbar.' }; return b.sync.setup({ mail: str(v.mail, 200), pass: str(v.pass, 500), host: str(v.host, 200), port: Number(v.port) || 993, code: str(v.code, 60) }); },
+    syncLeave: () => b.sync.leave(),
+    syncNow: () => b.sync.now(),
+    syncName: (_t, name) => { b.store.setRaw('sync.name', str(name, 60).trim() || undefined); b.sync.now(); b.notifyPages('sync'); },
+
     // Einstellungen
     permissions: () => b.store.permissions().map((p) => ({ ...p, label: PERMISSIONS[p.kind] || p.kind })),
     removePermission: (_t, origin, kind) => b.store.removePermission(origin, kind),

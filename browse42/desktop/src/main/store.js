@@ -59,31 +59,37 @@ class Store {
   settings() { return Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, this.get(k)])); }
 
   // Verlauf
-  addVisit(url, title, typed, at = Date.now()) {
-    this.tx(() => {
-      this.q(`INSERT INTO pages VALUES(?,?,1,?,?) ON CONFLICT(url) DO UPDATE SET visits=visits+1, typed=typed+excluded.typed, last=excluded.last,
-        title=CASE WHEN excluded.title<>'' THEN excluded.title ELSE title END`).run(url, title || '', typed ? 1 : 0, at);
-      this.q('INSERT INTO visits(url,at) VALUES(?,?)').run(url, at);
-    });
+  addVisit(url, title, typed, at = Date.now()) { this.tx(() => this.putVisit(url, title, typed, at)); this.onVisit?.(url, at); }
+  putVisit(url, title, typed, at) {
+    this.q(`INSERT INTO pages VALUES(?,?,1,?,?) ON CONFLICT(url) DO UPDATE SET visits=visits+1, typed=typed+excluded.typed, last=MAX(last, excluded.last),
+      title=CASE WHEN excluded.title<>'' THEN excluded.title ELSE title END`).run(url, title || '', typed ? 1 : 0, at);
+    this.q('INSERT INTO visits(url,at) VALUES(?,?)').run(url, at);
   }
   setTitle(url, title) { this.q('UPDATE pages SET title=? WHERE url=?').run(title, url); }
   history(query = '', before = null, limit = 150) {
     const like = '%' + query.replace(/[\\%_]/g, '\\$&') + '%';
     return this.q(`SELECT v.id, v.url, v.at, p.title FROM visits v JOIN pages p ON p.url=v.url
-      WHERE v.id < ? AND (v.url LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\') ORDER BY v.id DESC LIMIT ?`)
+      WHERE v.at < ? AND (v.url LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\') ORDER BY v.at DESC, v.id DESC LIMIT ?`)
       .all(before ?? Number.MAX_SAFE_INTEGER, like, like, limit).map((r) => ({ ...r, icon: this.icon(r.url) }));
   }
   deleteVisit(id) {
-    const r = this.q('SELECT url FROM visits WHERE id=?').get(id);
+    const r = this.q('SELECT url, at FROM visits WHERE id=?').get(id);
     if (!r) return;
-    this.q('DELETE FROM visits WHERE id=?').run(id);
+    this.dropVisit(r.url, r.at); this.onRemoved?.(r.url, r.at);
+  }
+  dropVisit(url, at) {
+    const r = this.q('SELECT id, url FROM visits WHERE url=? AND at=?').get(url, at);
+    if (!r) return;
+    this.q('DELETE FROM visits WHERE id=?').run(r.id);
     this.q('DELETE FROM pages WHERE url=? AND NOT EXISTS(SELECT 1 FROM visits WHERE url=?)').run(r.url, r.url);
   }
   clearHistory(since = 0) {
-    this.tx(() => {
-      this.q('DELETE FROM visits WHERE at>=?').run(since);
-      this.db.exec('DELETE FROM pages WHERE url NOT IN (SELECT url FROM visits); DELETE FROM icons');
-    });
+    this.tx(() => { this.dropRange(since, Number.MAX_SAFE_INTEGER); this.db.exec('DELETE FROM icons'); });
+    this.onCleared?.(since);
+  }
+  dropRange(from, to) {
+    this.q('DELETE FROM visits WHERE at>=? AND at<=?').run(from, to);
+    this.db.exec('DELETE FROM pages WHERE url NOT IN (SELECT url FROM visits)');
   }
   /** Treffer für die Adresszeile: häufig und kürzlich besucht zuerst, jedes Wort muss vorkommen. */
   searchPages(query, limit = 6) {

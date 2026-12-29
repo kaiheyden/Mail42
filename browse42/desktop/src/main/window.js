@@ -212,6 +212,7 @@ class Win {
     Menu.buildFromTemplate([
       { label: 'Neuer Tab rechts', click: () => { this.addTab({}, { index: i + 1 }); this.focusAddress(); } },
       { label: 'Neu laden', click: () => tab.reload() },
+      this.app.sendEntry(this, tab),
       { label: 'Duplizieren', click: () => { const s = tab.snapshot(); this.addTab({ url: s.url, title: s.title, nav: s.nav, icon: tab.icon }, { index: i + 1 }); } },
       { label: tab.pinned ? 'Nicht mehr anheften' : 'Anheften', click: () => this.pin(tab) },
       { label: tab.wc?.isAudioMuted() ? 'Ton einschalten' : 'Stummschalten', enabled: !!tab.wc, click: () => { tab.wc.setAudioMuted(!tab.wc.isAudioMuted()); this.push(); } },

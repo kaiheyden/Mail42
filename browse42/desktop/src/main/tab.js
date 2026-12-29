@@ -4,7 +4,7 @@ const { WebContentsView, Menu, clipboard, dialog } = require('electron');
 const { prettyUrl, isWeb, isInternal, hostOf, searchUrl, ENGINES } = require('./urls');
 
 let nextId = 1;
-const INTERNAL_TITLES = { start: 'Neuer Tab', verlauf: 'Verlauf', lesezeichen: 'Lesezeichen', downloads: 'Downloads', passwoerter: 'Passwörter', einstellungen: 'Einstellungen' };
+const INTERNAL_TITLES = { start: 'Neuer Tab', verlauf: 'Verlauf', lesezeichen: 'Lesezeichen', downloads: 'Downloads', passwoerter: 'Passwörter', geraete: 'Geräte', einstellungen: 'Einstellungen' };
 
 class Tab {
   /** `source` ist gesetzt, wenn eine Seite das Fenster selbst geöffnet hat (window.open): dann übernimmt der Tab deren webContents. */

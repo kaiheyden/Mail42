@@ -84,7 +84,7 @@ function verlauf() {
         h('div.do', {}, ib('trash', 'Aus dem Verlauf löschen', async () => { await call('deleteVisit', r.id); el.remove(); })));
       list.append(el);
     }
-    more = rows.length === 150; before = rows.at(-1)?.id ?? null; busy = false;
+    more = rows.length === 150; before = rows.at(-1)?.at ?? null; busy = false;
     if (!list.children.length) list.append(empty(q.value ? 'Nichts gefunden.' : 'Noch kein Verlauf.'));
   };
   app.replaceChildren(h('div.wrap', {}, head('Verlauf', q, h('button.btn', { onclick: async () => { if (await clearData()) load(true); } }, 'Löschen …')), list));
@@ -175,6 +175,39 @@ function passwoerter() {
   load();
 }
 
+// ---------- Geräte ----------
+const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 2 ? 'gerade eben' : m < 60 ? `vor ${m} Minuten` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tagen`; };
+async function geraete() {
+  document.title = 'Geräte';
+  const s = await call('sync');
+  if (!s.on) {
+    const f = {}, input = (k, label, extra = {}) => h('label.f', {}, label, (f[k] = h('input.field', { spellcheck: false, autocomplete: 'off', onkeydown: (e) => { if (e.key === 'Enter') go(); }, ...extra })));
+    let first = true; const err = h('p.err', { role: 'alert' }), code = input('code', 'Abgleich-Code vom anderen Gerät', { placeholder: 'ABCD-EFGH-…' }), more = h('details', {}, h('summary', {}, 'Server selbst eintragen'), input('host', 'IMAP-Server', { placeholder: 'wird automatisch gefunden' }), input('port', 'Port', { value: '993' }));
+    const seg = h('div.seg', {}), draw = () => { seg.replaceChildren(...[[true, 'Erstes Gerät'], [false, 'Weiteres Gerät']].map(([v, l]) => h('button' + (first === v ? '.on' : ''), { onclick: () => { first = v; draw(); } }, l))); code.hidden = first; };
+    const btn = h('button.btn.main', { onclick: () => go() }, 'Verbinden');
+    const go = async () => {
+      if (btn.disabled) return; btn.disabled = true; btn.textContent = 'Verbinde …'; err.textContent = '';
+      const r = await call('syncSetup', { mail: f.mail.value, pass: f.pass.value, host: f.host.value, port: f.port.value, code: first ? '' : f.code.value });
+      if (r.ok) return geraete();
+      btn.disabled = false; btn.textContent = 'Verbinden'; err.textContent = r.error; if (r.needCode) { first = false; draw(); } if (r.field === 'host') { more.open = true; if (!f.host.value && r.host) f.host.value = r.host; } f[r.field]?.focus();
+    };
+    draw();
+    return app.replaceChildren(h('div.wrap.narrow', {}, head('Geräte'), h('p.lead', {}, 'Deine Tabs und dein Verlauf auf allen Geräten. Browse42 legt dafür in deinem Postfach den Ordner „Browse42“ an. Alles darin ist verschlüsselt, auch dein Mail-Anbieter kann es nicht lesen.'),
+      h('div.group.pad', {}, h('div.col', {}, seg, input('mail', 'E-Mail-Adresse', { type: 'email' }), input('pass', 'Passwort des Postfachs', { type: 'password' }), code, more, err, h('div', {}, btn))), h('p.lead.small', {}, 'Private Fenster und Passwörter werden nie abgeglichen.')));
+  }
+  const state = { da: 'Verbunden', verbindet: 'Verbindet …', weg: s.error, passwort: 'Das Passwort des Postfachs stimmt nicht mehr. Bitte neu einrichten.' }[s.state] || '';
+  const keep = scrollY, isOpen = new Set([...document.querySelectorAll('details.dev:not([open])')].map((d) => d.dataset.id));
+  app.replaceChildren(h('div.wrap', {}, head('Geräte', ib('reload', 'Jetzt abgleichen', () => call('syncNow'))),
+    s.devices.length ? s.devices.map((d) => h('details.dev', { open: !isOpen.has(d.id), data: { id: d.id } }, h('summary', {}, icon(d.os === 'android' || d.os === 'ios' ? 'phone' : 'screen'), h('b', {}, d.name), h('small', {}, `${d.tabs.length === 1 ? '1 Tab' : d.tabs.length + ' Tabs'}, ${ago(d.at)}`)), d.tabs.map((t) => h('div.line', openLink(t.url), fav('', 'globe'), h('div.grow.two', {}, h('span.cut', {}, t.title || bareUrl(t.url)), h('small.cut', {}, bareUrl(t.url)))))))
+      : h('div.tip', {}, h('b', {}, 'Jetzt das zweite Gerät verbinden'), h('ol', {}, h('li', {}, 'Browse42 auf dem anderen Gerät öffnen und dort „Geräte“ wählen.'), h('li', {}, 'Dasselbe Postfach eintragen.'), h('li', {}, 'Diesen Abgleich-Code eingeben:')), h('div.code', {}, s.code)),
+    h('div.cap', {}, 'Abgleich'), h('div.group', {},
+      h('div', {}, h('div.grow', {}, s.mail, h('small', {}, state))),
+      h('div', {}, h('div.grow', {}, 'Abgleich-Code', h('small', {}, 'Für weitere Geräte. Gib ihn niemandem.')), h('button.btn', { onclick: (e) => { e.target.textContent = s.code; } }, 'Anzeigen'), ib('copy', 'Code kopieren', () => call('copyText', s.code))),
+      h('div', {}, h('div.grow', {}, 'Name dieses Geräts', h('small', {}, s.name)), h('button.btn', { onclick: async () => { const v = await form('Name dieses Geräts', '', [['name', 'Name', s.name]]); if (v) call('syncName', v.name); } }, 'Ändern …')),
+      h('div', {}, h('div.grow', {}, 'Abgleich beenden', h('small', {}, 'Löscht die Daten dieses Geräts aus dem Postfach. Dein Verlauf hier bleibt.')), h('button.btn.danger', { onclick: async () => { if (await form('Abgleich auf diesem Gerät beenden?', '', [], 'Beenden', true)) { await call('syncLeave'); geraete(); } } }, 'Beenden …')))));
+  scrollTo(0, keep);
+}
+
 // ---------- Einstellungen ----------
 async function einstellungen() {
   document.title = 'Einstellungen';
@@ -198,6 +231,7 @@ async function einstellungen() {
     group('Schutz', sw('adblock', 'Werbung und Tracker blockieren'), s.adblockOff.map((x) => gone(x, 'Schutz hier aus', () => call('removeException', 'adblockOff', x))), perms.map((p) => gone(p.origin.replace(/^https?:\/\//, ''), `${p.allow ? 'Darf' : 'Darf nicht'}: ${p.label}`, () => call('removePermission', p.origin, p.kind))),
       row('Browserdaten', 'Verlauf, Cookies und Zwischenspeicher', h('button.btn', { onclick: clearData }, 'Löschen …'))),
     group('Passwörter', sw('savePasswords', 'Passwörter merken', 'Verschlüsselt auf diesem Computer.'), row('Gespeicherte Passwörter', '', h('button.btn', { onclick: () => call('page', 'passwoerter') }, 'Öffnen')), s.neverSave.map((x) => gone(x.replace(/^https?:\/\//, ''), 'Hier nie fragen', () => call('removeException', 'neverSave', x)))),
+    group('Geräte', row('Tabs und Verlauf abgleichen', 'Verschlüsselt über dein Postfach', h('button.btn', { onclick: () => call('page', 'geraete') }, 'Öffnen'))),
     group('Downloads', row('Ordner', info.downloadDir, h('button.btn', { onclick: () => call('chooseDir') }, 'Ändern …')), sw('askDownload', 'Jedes Mal fragen, wohin')),
     group('Über', row(`Browse42 ${info.version}`, `Chromium ${info.chromium}`, upd))));
   scrollTo(0, top);
@@ -205,9 +239,10 @@ async function einstellungen() {
 async function refresh() {
   info = await call('info');
   document.documentElement.classList.toggle('dark', info.dark);
-  ({ start, verlauf, lesezeichen, downloads, passwoerter, einstellungen }[page] || (() => app.replaceChildren(empty('Diese Seite gibt es nicht.'))))();
+  ({ start, verlauf, lesezeichen, downloads, passwoerter, geraete, einstellungen }[page] || (() => app.replaceChildren(empty('Diese Seite gibt es nicht.'))))();
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => document.documentElement.classList.toggle('dark', e.matches));
 document.documentElement.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches);
+window.b42.on('changed', (t) => { if (t === 'sync' && page === 'geraete' && !document.querySelector('dialog, .narrow')) geraete(); });
 window.b42.on('changed', (t) => { if (t === 'settings' && ['einstellungen', 'start'].includes(page)) refresh(); });
 refresh();

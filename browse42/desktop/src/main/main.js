@@ -1,8 +1,9 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, session, protocol, ipcMain, nativeTheme, Menu, shell, dialog, safeStorage, systemPreferences, net, clipboard, desktopCapturer, nativeImage } = require('electron');
+const { app, session, protocol, ipcMain, nativeTheme, Menu, shell, dialog, safeStorage, systemPreferences, net, clipboard, desktopCapturer, nativeImage, powerMonitor } = require('electron');
 const { Store } = require('./store');
+const { Sync } = require('./sync');
 const { Win, MAC } = require('./window');
 const { AdBlock } = require('./adblock');
 const { Downloads } = require('./downloads');
@@ -37,6 +38,12 @@ class Browser {
     this.passwords = new Passwords(this.store, safeStorage);
     this.passwordFlow = new PasswordFlow(this);
     this.downloads = new Downloads(this);
+    this.sync = new Sync(this.store, safeStorage, {
+      tabs: () => this.windows.filter((w) => !w.isPrivate && !w.dead).flatMap((w) => w.tabs.map((t) => ({ url: t.url, title: t.title }))),
+      opened: ({ url, from }) => { const w = this.windows.find((x) => !x.isPrivate && x === this.lastWindow) || this.windows.find((x) => !x.isPrivate && !x.dead) || this.openWindow(); w.addTab({ url }); w.win.show(); w.toast(`Von ${from} geschickt`); },
+      changed: () => this.notifyPages('sync'),
+    }, process.env.BROWSE42_TEST ? { tlsOptions: { rejectUnauthorized: false } } : {});
+    this.store.onVisit = (u, a) => this.sync.visit(u, a); this.store.onRemoved = (u, a) => this.sync.removed(u, a); this.store.onCleared = (s) => this.sync.cleared(s);
     this.adblock = new AdBlock({ file: path.join(dir, 'filter.bin'), isOn: (site) => this.store.get('adblock') && !this.store.get('adblockOff').includes(site), tabFor: (id) => this.tabsByWc.get(id) });
     this.applyTheme();
     this.ipc();
@@ -46,6 +53,7 @@ class Browser {
     const urls = this.argUrls(process.argv.slice(app.isPackaged ? 1 : 2)).concat(this.earlyUrls || []);
     this.restore(urls);
     this.buildMenu();
+    this.sync.start(); powerMonitor.on('resume', () => { this.sync.stop(); this.sync.start(); });
     if (app.isPackaged && !process.env.BROWSE42_TEST) { setTimeout(() => this.checkUpdate(), 15000); setInterval(() => this.checkUpdate(), 6 * 36e5); }
   }
   get running() { return !!this.store; }
@@ -165,6 +173,7 @@ class Browser {
   saveSession() {
     const open = this.windows.filter((w) => !w.isPrivate && !w.dead && w.tabs.length);
     for (const w of open) w.lastSnap = this.snapshot(w);
+    this.sync.tabsChanged();
     if (this.quitting) return; // Stand vom Beginn des Beendens behalten
     // Das letzte Fenster, das gerade schließt, bleibt für den nächsten Start gemerkt.
     if (open.length) this.store.setRaw('session', open.filter((w) => !w.closing || open.length === 1).map((w) => w.lastSnap));
@@ -339,15 +348,23 @@ class Browser {
       show('Lesezeichen', MAC ? 'Cmd+Alt+B' : 'Ctrl+Shift+O', () => w.openInternal('lesezeichen')),
       show('Downloads', MAC ? 'Cmd+Shift+J' : 'Ctrl+J', () => w.openInternal('downloads')),
       { label: 'Passwörter', click: () => w.openInternal('passwoerter') },
+      { label: 'Tabs von anderen Geräten', click: () => w.openInternal('geraete') },
       { type: 'separator' },
       { label: `Zoom (${z} %)`, submenu: [show('Größer', key + '+Plus', () => t.zoom(1)), show('Kleiner', key + '+-', () => t.zoom(-1)), show('Normal', key + '+0', () => t.zoom(0))] },
       show('In Seite suchen …', key + '+F', () => w.openFind(), { enabled: !!t?.wc }),
       show('Drucken …', key + '+P', () => t.wc.print(), { enabled: web }),
       { label: 'Als PDF sichern …', enabled: web, click: () => this.savePdf(t) },
       { label: 'Seite per Mail senden', enabled: web, click: () => this.mailPage(t) },
+      this.sendEntry(w, t),
       { type: 'separator' },
       show('Einstellungen', key + '+,', () => w.openInternal('einstellungen')),
     ]).popup({ window: w.win, x: Math.max(0, width - 250), y: TOP_MENU_Y });
+  }
+  /** Untermenü „An Gerät senden“. Ohne eingerichteten Abgleich führt es zur Einrichtung. */
+  sendEntry(w, t) {
+    const list = this.sync.devices(), label = 'An Gerät senden';
+    if (!this.sync.on || !list.length) return { label: label + ' …', enabled: isWeb(t?.url), click: () => w.openInternal('geraete') };
+    return { label, enabled: isWeb(t?.url), submenu: list.map((d) => ({ label: d.name.replace(/&/g, '&&'), click: () => { if (this.sync.send(d.id, t.url, t.title)) w.toast(`Geschickt an ${d.name}`); } })) };
   }
   buildMenu() {
     const w = () => this.current(), t = () => w()?.active;
@@ -398,7 +415,7 @@ else {
     if (browser.downloads.running()) { e.preventDefault(); browser.downloads.confirmQuit().then((ok) => { if (ok) { browser.quitOk = true; app.quit(); } }); return; }
     browser.saveSession(); browser.quitting = true;
   });
-  app.on('will-quit', () => { if (browser.running) { browser.sessionFor(false).cookies.flushStore().catch(() => {}); browser.store.close(); } });
+  app.on('will-quit', () => { if (browser.running) { browser.sync.stop(); browser.sessionFor(false).cookies.flushStore().catch(() => {}); browser.store.close(); } });
   app.on('certificate-error', (e, wc, url, error, cert, cb, isMain) => { e.preventDefault(); if (!isMain) return cb(browser.certExceptions.get(hostOf(url)) === cert.fingerprint); browser.certificateError(wc, url, error, cert).then(cb, () => cb(false)); });
   app.on('login', (e, wc, _details, auth, cb) => {
     const tab = browser.tabsByWc.get(wc?.id); if (!tab) return;

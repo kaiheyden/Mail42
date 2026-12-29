@@ -1,0 +1,129 @@
+diff --git a/apps/android/app/src/main/AndroidManifest.xml b/apps/android/app/src/main/AndroidManifest.xml
+index d9d67fb..376a62f 100644
+--- a/apps/android/app/src/main/AndroidManifest.xml
++++ b/apps/android/app/src/main/AndroidManifest.xml
+@@ -19,6 +19,8 @@
+ 
+     <!-- Spracheingabe ohne Google-Fenster: Android muss den Erkennungsdienst für Mail42 sichtbar machen. -->
+     <queries>
++        <!-- Ist Browse42 der Standardbrowser? Dann öffnen Links im Bereich des Mailkontos. -->
++        <package android:name="de.klug.browse42" />
+         <intent>
+             <action android:name="android.speech.RecognitionService" />
+         </intent>
+diff --git a/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt b/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt
+index dd5c7e2..d59a0e5 100644
+--- a/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt
++++ b/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt
+@@ -26,6 +26,7 @@ import android.annotation.SuppressLint
+ import android.content.ActivityNotFoundException
+ import android.content.Context
+ import android.content.Intent
++import android.content.pm.PackageManager
+ import android.net.Uri
+ import androidx.compose.animation.core.tween
+ import androidx.compose.ui.graphics.graphicsLayer
+@@ -89,6 +90,7 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -155,6 +157,9 @@ fun ReaderScreen(model: AppModel, id: Long) {
+     // Kai 13.12.2026: abgelegte Anhänge tragen auf der Kachel einen kleinen Haken.
+     var filed by remember(id) { mutableStateOf<List<de.klug.mail42.core.FiledItem>>(emptyList()) }
+     LaunchedEffect(id, model.filingVersion) { filed = Core.call { it.filingForMessage(id) }.getOrDefault(emptyList()) }
++    // Für Links aus der Mail: Browse42 öffnet sie im Bereich dieses Kontos.
++    var account by remember(id) { mutableStateOf("") }
++    LaunchedEffect(id) { account = Core.call { it.messageAccount(id) }.getOrDefault("") }
+     LaunchedEffect(id, images, p.dark, reload) {
+         val isDraft = Core.call { it.isDraft(id) }.getOrDefault(false)
+         if (isDraft) {
+@@ -391,6 +396,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
+                     if (!original && d.cleanDocument.isNotEmpty()) d.cleanDocument else d.htmlDocument,
+                     Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 200.dp),
+                     openAll = model.options.view == "verlauf-offen",
++                    account = account,
+                 )
+             }
+             if (d != null && c == null && model.settings?.aiEnabled == true) ReplyOptions(model, id, auto = model.aiAuto)
+@@ -902,7 +908,8 @@ private fun InvitationCard(
+  */
+ @SuppressLint("SetJavaScriptEnabled")
+ @Composable
+-private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false) {
++private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false, account: String = "") {
++    val from by rememberUpdatedState(account)
+     AndroidView(
+         modifier = modifier,
+         factory = { ctx ->
+@@ -939,7 +946,7 @@ private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false)
+                         view.postDelayed({ view.evaluateJavascript(FIT_JS, null) }, 600)
+                     }
+                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+-                        openLink(view.context, request.url)
++                        openLink(view.context, request.url, from)
+                         return true
+                     }
+                 }
+@@ -992,9 +999,20 @@ private const val FOLD_JS = """
+ })();
+ """
+ 
+-private fun openLink(context: Context, uri: Uri) {
++private const val BROWSE42 = "de.klug.browse42"
++
++/**
++ * Öffnet einen Link aus der Mail im Standardbrowser. Ist das Browse42, erfährt es dazu das Mailkonto und
++ * öffnet den Link im passenden Bereich (Klug oder Privat). Andere Browser bekommen die Adresse nie.
++ */
++private fun openLink(context: Context, uri: Uri, account: String) {
++    val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++    val web = uri.scheme?.lowercase() in setOf("http", "https")
++    if (web && account.isNotEmpty() && context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == BROWSE42) {
++        intent.setPackage(BROWSE42).putExtra("$BROWSE42.MAIL_ACCOUNT", account)
++    }
+     try {
+-        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++        context.startActivity(intent)
+     } catch (_: ActivityNotFoundException) {
+         // Kein Programm dafür da: dann passiert eben nichts.
+     }
+diff --git a/core/src/engine.rs b/core/src/engine.rs
+index 40fe1b7..ac672cc 100644
+--- a/core/src/engine.rs
++++ b/core/src/engine.rs
+@@ -2887,6 +2887,13 @@ impl MailEngine {
+             .unwrap_or(false)
+     }
+ 
++    /// Mailadresse des Kontos, in dem diese Nachricht liegt, leer wenn unbekannt. Browse42 öffnet damit Links
++    /// aus der Mail im passenden Bereich (Klug oder Privat).
++    pub fn message_account(&self, message_id: i64) -> String {
++        let s = self.store();
++        s.message(message_id).and_then(|m| s.folder(m.folder_id)).and_then(|f| s.account(f.account_id)).map(|a| a.email).unwrap_or_default()
++    }
++
+     /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
+     /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
+     pub fn save_draft(&self, draft: Draft) -> Result<Draft> {
+@@ -8918,6 +8925,17 @@ pub(crate) mod tests {
+             .any(|m| m.id == first));
+     }
+ 
++    #[test]
++    fn message_account_names_the_mailbox() {
++        let (e, _d) = engine();
++        e.add_demo_account().unwrap();
++        let mail = e.messages("all-inboxes".into(), None).unwrap().remove(0);
++        let email = e.accounts().unwrap().into_iter().find(|a| a.id == mail.account_id).unwrap().email;
++        assert!(email.contains('@'));
++        assert_eq!(e.message_account(mail.id), email);
++        assert_eq!(e.message_account(-1), "");
++    }
++
+     #[test]
+     fn invitation_is_shown_answered_and_lands_in_the_calendar() {
+         let (e, _d) = engine();

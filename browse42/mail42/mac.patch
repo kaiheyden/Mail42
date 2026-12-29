@@ -1,0 +1,134 @@
+diff --git a/apps/macos/Sources/Mail42/MailLink.swift b/apps/macos/Sources/Mail42/MailLink.swift
+new file mode 100644
+index 0000000..3a1575a
+--- /dev/null
++++ b/apps/macos/Sources/Mail42/MailLink.swift
+@@ -0,0 +1,37 @@
++import AppKit
++
++/// Öffnet Links aus einer Mail im Standardbrowser. Ist das Browse42, erfährt es dazu das Mailkonto und öffnet
++/// den Link im passenden Bereich (Klug oder Privat). Andere Browser bekommen die Adresse des Kontos nie.
++enum MailLink {
++    private static let browse42 = "de.klug.browse42"
++
++    @MainActor static func open(_ url: URL, messageId: Int64) {
++        guard messageId != 0, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
++              let browser = NSWorkspace.shared.urlForApplication(toOpen: url),
++              Bundle(url: browser)?.bundleIdentifier == browse42
++        else {
++            NSWorkspace.shared.open(url)
++            return
++        }
++        Task { @MainActor in
++            let account = (try? await AppCore.run { $0.messageAccount(messageId: messageId) }) ?? ""
++            guard !account.isEmpty, let link = link(url, account: account) else {
++                NSWorkspace.shared.open(url)
++                return
++            }
++            // Ein älteres Browse42 kennt diese Links noch nicht: dann ganz normal öffnen.
++            NSWorkspace.shared.open([link], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration()) { _, error in
++                if error != nil { DispatchQueue.main.async { NSWorkspace.shared.open(url) } }
++            }
++        }
++    }
++
++    /// browse42-mail://open?account=…&url=…
++    static func link(_ url: URL, account: String) -> URL? {
++        var allowed = CharacterSet.alphanumerics
++        allowed.insert(charactersIn: "-._~")
++        guard let a = account.addingPercentEncoding(withAllowedCharacters: allowed),
++              let u = url.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
++        return URL(string: "browse42-mail://open?account=\(a)&url=\(u)")
++    }
++}
+diff --git a/apps/macos/Sources/Mail42/ReaderView.swift b/apps/macos/Sources/Mail42/ReaderView.swift
+index ea7bfe2..0dada7c 100644
+--- a/apps/macos/Sources/Mail42/ReaderView.swift
++++ b/apps/macos/Sources/Mail42/ReaderView.swift
+@@ -278,6 +278,7 @@ struct ReaderView: View {
+                 } else {
+                     MailWebView(html: !model.original && !d.cleanDocument.isEmpty ? d.cleanDocument : d.htmlDocument,
+                                 background: NSColor(hex: p.raw.background),
++                                messageId: d.id,
+                                 onHeight: { h in if abs(h - webHeight) > 2 { webHeight = h } })
+                         .frame(height: max(webHeight, 120))
+                         .padding(.leading, 20)
+@@ -859,6 +860,8 @@ struct ToolLabel: View {
+ struct MailWebView: NSViewRepresentable {
+     let html: String
+     let background: NSColor
++    /// Für Links: Browse42 öffnet sie im Bereich des Kontos, in dem diese Mail liegt.
++    var messageId: Int64 = 0
+     /// Meldet die Höhe der Mail, damit sie mit Kopf und Anhängen in einem Stück rollt.
+     var onHeight: ((CGFloat) -> Void)? = nil
+ 
+@@ -885,6 +888,7 @@ struct MailWebView: NSViewRepresentable {
+     }
+ 
+     func updateNSView(_ view: WKWebView, context: Context) {
++        context.coordinator.messageId = messageId
+         view.underPageBackgroundColor = background
+         context.coordinator.onHeight = onHeight
+         if context.coordinator.html != html {
+@@ -895,6 +899,7 @@ struct MailWebView: NSViewRepresentable {
+ 
+     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+         var html = ""
++        var messageId: Int64 = 0
+         var onHeight: ((CGFloat) -> Void)?
+ 
+         func measure(_ webView: WKWebView) {
+@@ -973,7 +978,7 @@ struct MailWebView: NSViewRepresentable {
+         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+             // Nur das eigene Dokument darf hier laden. Ein Klick auf einen Link öffnet den Browser.
+             if action.navigationType == .linkActivated, let url = action.request.url {
+-                if ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") { NSWorkspace.shared.open(url) }
++                if ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") { MailLink.open(url, messageId: messageId) }
+                 decisionHandler(.cancel)
+                 return
+             }
+@@ -983,7 +988,7 @@ struct MailWebView: NSViewRepresentable {
+ 
+         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+             if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+-                NSWorkspace.shared.open(url)
++                MailLink.open(url, messageId: messageId)
+             }
+             return nil
+         }
+diff --git a/core/src/engine.rs b/core/src/engine.rs
+index 0ddc241..348fdd0 100644
+--- a/core/src/engine.rs
++++ b/core/src/engine.rs
+@@ -2895,6 +2895,13 @@ impl MailEngine {
+             .unwrap_or(false)
+     }
+ 
++    /// Mailadresse des Kontos, in dem diese Nachricht liegt, leer wenn unbekannt. Browse42 öffnet damit Links
++    /// aus der Mail im passenden Bereich (Klug oder Privat).
++    pub fn message_account(&self, message_id: i64) -> String {
++        let s = self.store();
++        s.message(message_id).and_then(|m| s.folder(m.folder_id)).and_then(|f| s.account(f.account_id)).map(|a| a.email).unwrap_or_default()
++    }
++
+     /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
+     /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
+     pub fn save_draft(&self, draft: Draft) -> Result<Draft> {
+@@ -8926,6 +8933,17 @@ pub(crate) mod tests {
+             .any(|m| m.id == first));
+     }
+ 
++    #[test]
++    fn message_account_names_the_mailbox() {
++        let (e, _d) = engine();
++        e.add_demo_account().unwrap();
++        let mail = e.messages("all-inboxes".into(), None).unwrap().remove(0);
++        let email = e.accounts().unwrap().into_iter().find(|a| a.id == mail.account_id).unwrap().email;
++        assert!(email.contains('@'));
++        assert_eq!(e.message_account(mail.id), email);
++        assert_eq!(e.message_account(-1), "");
++    }
++
+     #[test]
+     fn invitation_is_shown_answered_and_lands_in_the_calendar() {
+         let (e, _d) = engine();

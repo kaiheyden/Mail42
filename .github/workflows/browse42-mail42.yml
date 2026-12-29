@@ -1,0 +1,27 @@
+name: Mail42-Änderung prüfen
+
+# Übersetzt die vorbereitete Mac-Änderung für Mail42 (browse42/mail42/mac.patch) zur Probe. Veröffentlicht nichts.
+on:
+  push:
+    branches: ['claude/project-thread-c76sqw']
+    paths: ['browse42/mail42/mac.patch', '.github/workflows/browse42-mail42.yml']
+
+jobs:
+  mac:
+    runs-on: macos-15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: aenderung }
+      - uses: actions/checkout@v4
+        with: { ref: ce1f4ced43cda842e3b16a0063a79a86113cea42, path: mail42 }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Einspielen und übersetzen
+        working-directory: mail42
+        run: |
+          git apply ../aenderung/browse42/mail42/mac.patch
+          export MACOSX_DEPLOYMENT_TARGET=13.0
+          cargo build -p mail42-core --release
+          mkdir -p target/mac && cp target/release/libmail42_core.a target/mac/
+          apps/macos/generate-bindings.sh target/release/libmail42_core.dylib
+          cd apps/macos && swift build -c release

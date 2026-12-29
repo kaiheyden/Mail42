@@ -23,7 +23,8 @@ env:
 
 jobs:
   mac:
-    runs-on: macos-15
+    # Apple-Chip-Rechner sind bei GitHub oft ausgebucht. Gebaut wird trotzdem für beide, gestartet nur die Intel-Fassung.
+    runs-on: macos-15-intel
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +60,8 @@ jobs:
       - name: Startet die fertige App?
         run: |
           mkdir -p screenshots
-          BROWSE42_TEST=1 dist/mac-arm64/Browse42.app/Contents/MacOS/Browse42 --data-dir="$RUNNER_TEMP/b42" https://de.wikipedia.org/wiki/Per_Anhalter_durch_die_Galaxis > "$RUNNER_TEMP/b42.log" 2>&1 &
+          dir=dist/mac; [ "$(uname -m)" = arm64 ] && dir=dist/mac-arm64
+          BROWSE42_TEST=1 $dir/Browse42.app/Contents/MacOS/Browse42 --data-dir="$RUNNER_TEMP/b42" https://de.wikipedia.org/wiki/Per_Anhalter_durch_die_Galaxis > "$RUNNER_TEMP/b42.log" 2>&1 &
           pid=$!; sleep 15; screencapture -x screenshots/mac-seite.png || true
           kill -0 $pid || { cat "$RUNNER_TEMP/b42.log"; exit 1; }
           kill $pid; sleep 3; grep -v ERROR "$RUNNER_TEMP/b42.log" | head -20 || true

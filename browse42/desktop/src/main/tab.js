@@ -58,8 +58,9 @@ class Tab {
   wire() {
     const wc = this.wc, win = () => this.win;
     wc.on('page-title-updated', (_e, title) => {
+      if (this.failed) return; // Fehlerseite: der Tab behält den Namen der Seite
       this.title = title;
-      if (isWeb(this.url) && !this.win.isPrivate && !this.failed) this.store.setTitle(this.url, title);
+      if (isWeb(this.url) && !this.win.isPrivate) this.store.setTitle(this.url, title);
       win().push();
     });
     wc.on('page-favicon-updated', (_e, icons) => this.fetchIcon(icons));

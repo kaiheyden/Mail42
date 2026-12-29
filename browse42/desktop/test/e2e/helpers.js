@@ -22,6 +22,10 @@ function site() {
     if (u.pathname === '/popup') return send(html('Popup', '<script>opener&&opener.postMessage("Gruss","*")</script>'));
     if (u.pathname === '/geheim') { if (!q.headers.authorization) { s.writeHead(401, { 'www-authenticate': 'Basic realm="Test"' }); return s.end('nein'); } return send(html('Offen ' + Buffer.from(q.headers.authorization.slice(6), 'base64'), '')); }
     if (u.pathname === '/standort') return send(html('Standort', '<button id=go onclick="Notification.requestPermission().then(r=>document.title=r)">x</button>'));
+    const wall = (id, buttons) => `<div id="${id}" role="dialog" style="position:fixed;bottom:0;left:0;right:0;height:240px;background:#eee;z-index:999"><h2>Wir verwenden Cookies</h2><p>Wir und unsere Partner nutzen Cookies und ähnliche Techniken, um Inhalte zu personalisieren. Deine Einwilligung kannst du jederzeit widerrufen.</p>${buttons.map(([t, x]) => `<button ${x || ''} onclick="document.title='${t}';this.parentNode.remove()">${t}</button>`).join('')}</div>`;
+    if (u.pathname === '/kekse') return send(html('Kekse', '<h1>Text</h1>' + wall('hinweis', [['Alle akzeptieren'], ['Alle ablehnen']])));
+    if (u.pathname === '/kekse-nur-ja') return send(html('Nur ja', '<h1>Text</h1>' + wall('hinweis', [['Alle akzeptieren'], ['Einstellungen']])));
+    if (u.pathname === '/kekse-bekannt') return send(html('Bekannt', '<h1>Text</h1><div id="onetrust-consent-sdk">' + wall('onetrust-banner-sdk', [['Zustimmen', 'id="onetrust-accept-btn-handler"'], ['Abgelehnt', 'id="onetrust-reject-all-handler"']]) + '</div>'));
     if (u.pathname === '/boese') return send(html('Boese', '<a id=a href="browse42://einstellungen/">x</a><iframe src="browse42://passwoerter/"></iframe>'));
     return send(html('Seite ' + u.pathname, `<h1>Hallo ${u.pathname}</h1><p>Wort Wort Wort</p><img src="/ads/banner.js?ad=1"><a href=/zwei id=zwei>zwei</a>`));
   });

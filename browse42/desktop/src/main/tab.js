@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { WebContentsView, Menu, clipboard, dialog } = require('electron');
+const kekse = require('./kekse');
 const { prettyUrl, isWeb, isInternal, hostOf, searchUrl, ENGINES } = require('./urls');
 
 let nextId = 1;
@@ -63,12 +64,13 @@ class Tab {
       if (isWeb(this.url) && !this.win.isPrivate) this.store.setTitle(this.url, title);
       win().push();
     });
+    kekse.watch(wc, (url) => this.app.cookiesOff(url), (hidden) => { this.banner = hidden ? 'ausgeblendet' : 'abgelehnt'; });
     wc.on('page-favicon-updated', (_e, icons) => this.fetchIcon(icons));
     wc.on('did-start-loading', () => { this.loading = true; win().push(); });
     wc.on('did-stop-loading', () => { this.loading = false; win().push(); win().saveSoon(); });
     wc.on('did-start-navigation', (d) => {
       if (!d.isMainFrame || d.isSameDocument) return;
-      this.pendingUrl = d.url; this.blocked = 0;
+      this.pendingUrl = d.url; this.blocked = 0; this.banner = '';
       win().closePopover(['prompt-perm', 'pw']);
     });
     wc.on('did-navigate', (_e, url, status) => {

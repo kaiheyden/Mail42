@@ -37,6 +37,13 @@ test('Fehlerseite mit „Nochmal versuchen“ behält die Adresse', async () => 
   const text = await until(() => b.main((x) => x.current().active.wc.executeJavaScript('document.body.innerText').then((v) => (v.includes('Nochmal') ? v : ''))));
   assert.match(text, /Seite nicht erreichbar/);
 });
+test('Cookie-Banner werden abgelehnt, nie angenommen', async () => {
+  await go(s.url + '/kekse-bekannt'); await titled('Abgelehnt'); assert.equal(await until(() => b.main((x) => x.current().active.banner)), 'abgelehnt');
+  await go(s.url + '/kekse'); await titled('Alle ablehnen');
+  await go(s.url + '/kekse-nur-ja'); await titled('Nur ja'); await new Promise((r) => setTimeout(r, 4000)); assert.equal((await tabs()).find((t) => t.on).title, 'Nur ja');
+  await b.main((x) => x.store.set('cookieBanner', false)); await go(s.url + '/kekse'); await titled('Kekse'); await new Promise((r) => setTimeout(r, 2500)); assert.equal((await tabs()).find((t) => t.on).title, 'Kekse');
+  await b.main((x) => x.store.set('cookieBanner', true));
+});
 test('Webseiten kommen nicht an die Seiten des Browsers', async () => {
   await go(s.url + '/boese'); await titled('Boese'); const p = await b.page('/boese');
   await p.evaluate(() => document.getElementById('a').click()); await new Promise((r) => setTimeout(r, 500));

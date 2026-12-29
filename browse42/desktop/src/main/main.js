@@ -192,13 +192,15 @@ class Browser {
   }
 
   // ---------- Schild und Seiteninfo ----------
+  /** Cookie-Banner ablehnen? Eine Ausnahme beim Werbeschutz gilt auch hier. */
+  cookiesOff(url) { return this.store.get('cookieBanner') && !this.store.get('adblockOff').includes(siteOf(url)); }
   shieldOn(url) { return this.store.get('adblock') && !this.store.get('adblockOff').includes(siteOf(url)); }
   async siteInfo(w) {
     const t = w.active; if (!t || !isWeb(t.url)) return;
     const origin = this.originOf(t.url), site = siteOf(t.url);
     const perms = w.isPrivate ? [] : this.store.permissions().filter((p) => p.origin === origin).map((p) => ({ kind: p.kind, label: PERMISSIONS[p.kind] || p.kind, allow: !!p.allow }));
     const cookies = await w.session.cookies.get({ url: t.url }).catch(() => []);
-    const r = await w.ask('site', { host: hostOf(t.url), site, secure: t.state().secure, exception: this.certExceptions.has(hostOf(t.url)), shield: this.shieldOn(t.url), shieldAll: this.store.get('adblock'), blocked: t.blocked, perms, cookies: cookies.length }, { anchor: 'left' });
+    const r = await w.ask('site', { host: hostOf(t.url), site, secure: t.state().secure, exception: this.certExceptions.has(hostOf(t.url)), shield: this.shieldOn(t.url), shieldAll: this.store.get('adblock'), blocked: t.blocked, banner: t.banner, perms, cookies: cookies.length }, { anchor: 'left' });
     if (!r) return;
     if (r.shield != null) {
       const off = this.store.get('adblockOff').filter((s) => s !== site);

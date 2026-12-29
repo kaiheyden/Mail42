@@ -52,7 +52,7 @@ const CARDS = {
     h('div.acts', {}, btn('Nie', '.quiet.left', { never: true }), btn('Später', '', null), btn(d.update ? 'Ändern' : 'Merken', '.main', v))]; },
   site: (d) => [
     h('div.row', {}, h('div.grow', {}, h('h2.cut', {}, d.host), h('p', { style: 'margin-top:1px' }, d.secure ? 'Sicher verbunden' : d.exception ? 'Verschlüsselt, aber Zertifikat ungültig' : 'Nicht verschlüsselt: andere können mitlesen'))),
-    h('div.sect.row', {}, h('div.grow', {}, h('b', { style: 'font-weight:500' }, 'Schutz vor Werbung'), h('p', { style: 'margin-top:1px' }, d.shield ? `${d.blocked.toLocaleString('de')} auf dieser Seite blockiert` : d.shieldAll ? 'Auf dieser Seite aus' : 'Überall aus')),
+    h('div.sect.row', {}, h('div.grow', {}, h('b', { style: 'font-weight:500' }, 'Schutz vor Werbung'), h('p', { style: 'margin-top:1px' }, d.shield ? `${d.blocked.toLocaleString('de')} auf dieser Seite blockiert` : d.shieldAll ? 'Auf dieser Seite aus' : 'Überall aus'), d.banner ? h('p', { style: 'margin-top:1px' }, `Cookie-Banner ${d.banner}`) : null),
       h('input.switch', { type: 'checkbox', checked: d.shield, 'aria-label': 'Schutz vor Werbung', onchange: (e) => reply({ shield: e.target.checked }) })),
     d.perms.length ? h('div.sect', {}, d.perms.map((p) => h('div.row', { style: 'min-height:30px' }, h('span.grow', {}, `${p.allow ? 'Darf' : 'Darf nicht'}: ${p.label}`), h('button.ib', { title: 'Zurücksetzen', onclick: () => reply({ forget: p.kind }) }, icon('close'))))) : null,
     h('div.sect.row', {}, h('span.grow', {}, d.cookies === 1 ? '1 Cookie' : `${d.cookies} Cookies`), btn('Daten löschen', '', { cookies: true })),

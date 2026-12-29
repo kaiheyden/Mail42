@@ -151,9 +151,19 @@ function downloads() {
 // ---------- Passwörter ----------
 function passwoerter() {
   document.title = 'Passwörter';
-  const q = h('input.field', { placeholder: 'Passwörter durchsuchen', oninput: () => draw() }), list = h('div'), tip = h('div'); let all = [], help = false;
+  const q = h('input.field', { placeholder: 'Passwörter durchsuchen', oninput: () => draw() }), list = h('div'), tip = h('div'), report = h('div'); let all = [], help = false;
   const load = async () => { all = await call('passwords'); draw(); };
   const imp = async () => { const r = await call('importPasswords'); if (!r) return; if (r.error) await notice('Nicht importiert', r.error); else { help = false; if (r.skipped) await notice('Fertig', `${r.skipped} Einträge ohne Webadresse oder Passwort wurden ausgelassen.`); } load(); };
+  // Schwache, doppelte und geleakte Passwörter. Läuft nur auf Knopfdruck.
+  const WHY = { leck: 'In einem Datenleck aufgetaucht. Bitte bald ändern.', schwach: 'Leicht zu erraten', doppelt: 'Auf mehreren Seiten gleich' };
+  const check = async () => {
+    report.replaceChildren(h('div.tip', { role: 'status' }, 'Ich prüfe deine Passwörter …'));
+    const r = await call('checkPasswords'); if (!r) return report.replaceChildren();
+    const bad = r.found.map((f) => ({ ...f, e: all.find((e) => e.id === f.id) })).filter((f) => f.e).sort((a, b) => b.why.includes('leck') - a.why.includes('leck'));
+    report.replaceChildren(h('div.tip', {}, h('b', {}, bad.length ? `${bad.length} von ${r.count} Passwörtern solltest du ändern` : r.offline ? 'Keine schwachen oder doppelten Passwörter' : 'Alles gut. Keine Panik.'),
+      h('p', {}, r.offline ? 'Die Prüfung auf Datenlecks ging gerade nicht. Bist du online?' : 'Geprüft auf schwache, doppelte und geleakte Passwörter. Kein Passwort hat dafür diesen Computer verlassen.'),
+      ...bad.map((f) => h('div.line', {}, fav(f.e.icon, 'key'), h('div.grow.two', {}, h('span.cut', {}, `${f.e.host} ${f.e.username}`), h('small.cut', {}, f.why.map((w) => WHY[w]).join(' · '))), h('div.do', {}, ib('globe', 'Seite öffnen', () => call('open', f.e.origin, true)), ib('edit', 'Anzeigen und ändern', () => edit(f.e)))))));
+  };
   const edit = async (e) => {
     const full = e ? await call('reveal', e.id) : {}; if (!full) return;
     const v = await form(e ? 'Zugang' : 'Neuer Zugang', '', [['url', 'Webseite', full.origin], ['username', 'Benutzername', full.username], ['password', 'Passwort', full.password], ['note', 'Notiz', full.note]]);
@@ -170,7 +180,7 @@ function passwoerter() {
         ib('trash', 'Löschen', async () => { if (await form('Zugang löschen?', `${e.host} ${e.username}`, [], 'Löschen', true)) { await call('removePassword', e.id); load(); } })))));
     if (all.length && !hit.length) list.append(empty('Nichts gefunden.'));
   };
-  app.replaceChildren(h('div.wrap', {}, head('Passwörter', q, h('button.btn', { onclick: () => { help = !help; draw(); } }, 'Importieren …'), h('button.btn', { onclick: () => edit(null) }, 'Neu')), tip, list));
+  app.replaceChildren(h('div.wrap', {}, head('Passwörter', q, h('button.btn', { onclick: check }, 'Prüfen'), h('button.btn', { onclick: () => { help = !help; draw(); } }, 'Importieren …'), h('button.btn', { onclick: () => edit(null) }, 'Neu')), report, tip, list));
   window.b42.on('changed', (t) => { if (t === 'passwords') load(); });
   load();
 }
@@ -230,7 +240,7 @@ async function einstellungen() {
       row('Standardbrowser', info.isDefault ? 'Browse42 öffnet deine Links.' : '', info.isDefault ? null : h('button.btn', { onclick: async () => { await call('makeDefault'); setTimeout(refresh, 1500); } }, 'Zum Standard machen'))),
     group('Schutz', sw('adblock', 'Werbung und Tracker blockieren'), sw('cookieBanner', 'Cookie-Banner automatisch ablehnen', 'Stimmt niemals zu. Manche Banner lassen sich nicht ablehnen, die bleiben stehen.'), s.adblockOff.map((x) => gone(x, 'Schutz hier aus', () => call('removeException', 'adblockOff', x))), perms.map((p) => gone(p.origin.replace(/^https?:\/\//, ''), `${p.allow ? 'Darf' : 'Darf nicht'}: ${p.label}`, () => call('removePermission', p.origin, p.kind))),
       row('Browserdaten', 'Verlauf, Cookies und Zwischenspeicher', h('button.btn', { onclick: clearData }, 'Löschen …'))),
-    group('Passwörter', sw('savePasswords', 'Passwörter merken', 'Verschlüsselt auf diesem Computer.'), row('Gespeicherte Passwörter', '', h('button.btn', { onclick: () => call('page', 'passwoerter') }, 'Öffnen')), s.neverSave.map((x) => gone(x.replace(/^https?:\/\//, ''), 'Hier nie fragen', () => call('removeException', 'neverSave', x)))),
+    group('Passwörter', sw('savePasswords', 'Passwörter merken', 'Verschlüsselt auf diesem Computer.'), info.mac ? sw('lockFill', 'Vor dem Einsetzen mit Touch ID bestätigen', 'Danach fünf Minuten lang ohne Nachfrage.') : null, row('Gespeicherte Passwörter', '', h('button.btn', { onclick: () => call('page', 'passwoerter') }, 'Öffnen')), s.neverSave.map((x) => gone(x.replace(/^https?:\/\//, ''), 'Hier nie fragen', () => call('removeException', 'neverSave', x)))),
     group('Deep Thought', row('KI neben der Seite', 'Fasst zusammen, übersetzt, beantwortet Fragen. Eine Seite wird nur geschickt, wenn du fragst.', h('button.btn', { onclick: () => call('think') }, 'Öffnen'))),
     group('Geräte', row('Tabs und Verlauf abgleichen', 'Verschlüsselt über dein Postfach', h('button.btn', { onclick: () => call('page', 'geraete') }, 'Öffnen'))),
     group('Downloads', row('Ordner', info.downloadDir, h('button.btn', { onclick: () => call('chooseDir') }, 'Ändern …')), sw('askDownload', 'Jedes Mal fragen, wohin')),

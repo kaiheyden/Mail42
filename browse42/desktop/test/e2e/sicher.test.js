@@ -20,6 +20,16 @@ test('Passwort merken und wieder einsetzen, erst nach Klick', async () => {
   await pop().locator('.pw .item').first().click();
   await until(async () => (await p.inputValue('[name=password]')) === 'geheim'); assert.equal(await p.inputValue('[name=username]'), 'kai');
 });
+test('Touch ID vor dem Einsetzen: ohne Bestätigung bleibt das Feld leer', async () => {
+  const r = await b.main(async (x) => {
+    const old = x.unlock, sent = [], tab = x.current().active, ask = tab.win.ask;
+    await tab.wc.executeJavaScript("document.querySelector('[name=password]').value = ''");
+    const [e] = x.passwords.list(); tab.win.ask = async () => ({ id: e.id }); const seen = [];
+    for (const ok of [false, true]) { x.unlock = async (why) => { seen.push(why); return ok; }; const p = x.passwordFlow.offer(tab, tab.wc.getURL(), { rect: { x: 1, y: 1, width: 9, height: 9 } }); await p; await new Promise((q) => setTimeout(q, 200)); sent.push(await tab.wc.executeJavaScript("[...document.querySelectorAll('input[type=password]')].map((i) => i.value).join()")); }
+    x.unlock = old; tab.win.ask = ask; return { sent, seen, host: e.host };
+  });
+  assert.equal(r.seen.length, 2); assert.deepEqual(r.sent, ['', 'geheim']); assert.ok(r.seen[0].includes(r.host));
+});
 test('Anmeldefenster des Servers', async () => {
   await b.main((x, u) => x.current().go(u), s.url + '/geheim');
   await pop().fill('#u', 'kai'); await pop().fill('#p', 'pw'); await pop().press('#p', 'Enter'); await title('Offen kai:pw');

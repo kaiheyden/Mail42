@@ -117,6 +117,7 @@ class Settings(context: Context) {
     val readRate = Pref(p.getFloat("readRate", 1f)) { p.edit { putFloat("readRate", it) } }
     val suggest = flag("suggest", true)
     val savePasswords = flag("savePasswords", true)
+    val lockFill = flag("lockFill", true)
     val restore = flag("restore", true)
     val panic = flag("panic", true)
     val space = Pref(p.getString("space", Raum.PRIVAT)!!) { p.edit { putString("space", it) } }
@@ -388,11 +389,21 @@ class Browser(val app: Application) {
     }
     fun fill(o: Offer, entry: Entry?) {
         offer = null
+        val a = Web.activity
+        if (entry != null && settings.lockFill.value && a != null) a.unlock("Passwort für ${entry.host} einsetzen") { put(o, entry) } else put(o, entry)
+    }
+    private fun put(o: Offer, entry: Entry?) {
         // Nur einsetzen, wenn der Tab noch auf derselben Seite steht.
         if (Urls.origin(o.tab.web?.url ?: "") != Urls.origin(o.url)) return
         val m = JSONObject()
         if (entry == null) m.put("fresh", true).put("password", o.fresh) else passwords.reveal(entry.id)?.let { m.put("username", it.username).put("password", it.password) } ?: return
         runCatching { o.reply.postMessage(m.toString()) }
+    }
+
+    suspend fun checkPasswords(): Check.Result = withContext(Dispatchers.IO) {
+        Check.run(passwords.list().mapNotNull { e -> passwords.reveal(e.id)?.let { e to it.password } }) { p ->
+            http.newCall(Request.Builder().url("https://api.pwnedpasswords.com/range/$p").header("Add-Padding", "true").build()).execute().use { r -> check(r.isSuccessful); r.body!!.string() }
+        }
     }
 
     // ---------- Aufräumen, Version ----------

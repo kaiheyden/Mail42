@@ -153,6 +153,7 @@ class SurfTest {
         press("Passwort anlegen"); see("Neues Passwort"); shot("passwort-neu"); back("Neues Passwort")
         ui { b.passwords.save(Login("https://example.org", "kai@example.org", "geheim42")); b.version++ }; press("example.org"); see("Benutzername")
         press("Passwort anzeigen"); see("geheim42"); press("Löschen"); see("Dieses Passwort wirklich löschen?"); press("Löschen"); waitFor("gelöscht") { b.passwords.list().isEmpty() }
+        ui { b.passwords.save(Login("https://eins.example", "kai", "Passwort2024")); b.passwords.save(Login("https://zwei.example", "kai", "Passwort2024")); b.version++ }; press("Passwort-Check"); see("2 von 2 ändern"); shot("passwort-check"); back("2 von 2 ändern"); shot("passwort-liste")
         ui { b.screen = Screen.HISTORY }; press("Browserdaten löschen"); see("Löschen"); shot("daten-loeschen"); back("Löschen")
         ui { b.screen = Screen.SETTINGS }; press("Suchmaschine"); see("DuckDuckGo"); back("DuckDuckGo")
         ui { b.screen = Screen.TABS }; press("Alle schließen"); see("Alle Tabs schließen?"); back("Alle Tabs schließen?"); ui { b.screen = Screen.WEB }

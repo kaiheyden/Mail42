@@ -59,8 +59,14 @@ class Browser {
     const urls = this.argUrls(process.argv.slice(app.isPackaged ? 1 : 2)).concat(this.earlyUrls || []);
     this.restore(urls);
     this.buildMenu();
+    for (const e of ['lock-screen', 'suspend']) powerMonitor.on(e, () => { this.unlockedUntil = 0; });
     this.sync.start(); powerMonitor.on('resume', () => { this.sync.stop(); this.sync.start(); });
     if (app.isPackaged && !process.env.BROWSE42_TEST) { setTimeout(() => this.checkUpdate(), 15000); setInterval(() => this.checkUpdate(), 6 * 36e5); }
+  }
+  /** Passwörter nur nach Touch ID oder Mac-Passwort. Gilt fünf Minuten, höchstens bis der Bildschirm sperrt. */
+  async unlock(why, now = false) {
+    if (!MAC || (!now && Date.now() < (this.unlockedUntil || 0)) || !systemPreferences.canPromptTouchID()) return true;
+    try { await systemPreferences.promptTouchID(why); this.unlockedUntil = Date.now() + 300000; return true; } catch { return false; }
   }
   get running() { return !!this.store; }
   current() { return this.windows.includes(this.lastWindow) ? this.lastWindow : this.windows[this.windows.length - 1] ?? null; }

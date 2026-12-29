@@ -92,4 +92,13 @@ class LogicTest {
         val got = b.fetch("1:*"); assertEquals(1, got.size); assertEquals(200000, Sealed.unseal(key, got[0].raw)!!.data!!.getString("name").length); assertEquals("handy-5678", b.heads().single().second)
         val w2 = Thread { b.idle(20000) }.apply { start() }; Thread.sleep(300); b.poke(); w2.join(4000); assertTrue("Anstoßen beendet das Warten", !w2.isAlive); b.idle(700); b.remove(got.map { it.uid }); assertEquals(0, b.fetch("1:*").size); a.close(); b.close()
     }
+    @Test fun passwortCheck() {
+        for (p in listOf("kurz1", "12345678901", "aaaaaaaaaaaa", "Passwort2024", "hundkatze")) assertTrue(p, Check.weak(p))
+        val good = "x7Kp2m-Qw9rTz-Lh4vBn"; val bad = "Zx9-lange-geleakte-Zeile"; assertTrue(!Check.weak(good))
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest(bad.toByteArray()).joinToString("") { "%02X".format(it) }; val asked = mutableListOf<String>()
+        val all = listOf("https://a.example" to good, "https://www.b.example" to bad, "https://c.example" to bad, "https://x.a.example" to good).mapIndexed { i, (o, p) -> Entry(i.toLong(), o, "", 0) to p }
+        val r = Check.run(all) { asked += it; if (it == h.take(5)) "0000:1\r\n${h.drop(5)}:42" else "FFFF:0" }
+        assertEquals(listOf(1L, 2L), r.found.map { it.first.id }); assertEquals(listOf(Check.Why.LEAK, Check.Why.TWICE), r.found[0].second); assertTrue(asked.size == 2 && asked.all { it.length == 5 })
+        assertTrue(Check.run(all) { error("kein Netz") }.offline)
+    }
 }

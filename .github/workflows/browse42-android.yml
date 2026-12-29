@@ -21,6 +21,7 @@ jobs:
   bau:
     name: APK bauen
     runs-on: ubuntu-24.04
+    env: { SIGNING_DA: "${{ secrets.BROWSE42_SIGNING != '' && 'ja' || 'nein' }}" }
     defaults:
       run:
         working-directory: browse42/android
@@ -30,22 +31,41 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
-      # Fester Schlüssel, damit sich neue Testversionen über alte installieren lassen. Einmal erzeugt, dann im Cache.
+      # Fester Schlüssel, damit sich neue Testversionen über alte installieren lassen. Im Zwischenspeicher liegt er nur
+      # verschlüsselt mit dem Secret BROWSE42_SIGNING. Ohne das Secret gilt noch der alte Ablageort.
+      - uses: actions/cache/restore@v4
+        id: sicher
+        if: env.SIGNING_DA == 'ja'
+        with: { path: ~/.browse42-sicher, key: browse42-android-signing-v2 }
+      - uses: actions/cache/restore@v4
+        if: env.SIGNING_DA == 'ja' && steps.sicher.outputs.cache-hit != 'true'
+        with: { path: ~/.browse42-signing, key: browse42-android-signing-v1 }
       - uses: actions/cache@v4
-        with:
-          path: ~/.browse42-signing
-          key: browse42-android-signing-v1
+        if: env.SIGNING_DA != 'ja'
+        with: { path: ~/.browse42-signing, key: browse42-android-signing-v1 }
       - name: Signaturschlüssel bereitlegen
+        env: { SIGNING: "${{ secrets.BROWSE42_SIGNING }}" }
         run: |
-          dir="$HOME/.browse42-signing"; mkdir -p "$dir"
-          if [ ! -f "$dir/browse42.jks" ]; then
+          set -euo pipefail
+          dir="$HOME/.browse42-signing"; safe="$HOME/.browse42-sicher"; mkdir -p "$dir" "$safe"
+          if [ -n "$SIGNING" ] && [ "${#SIGNING}" -lt 24 ]; then echo "::error::BROWSE42_SIGNING braucht mindestens 24 Zeichen."; exit 1; fi
+          if [ -n "$SIGNING" ] && [ -f "$safe/schluessel.enc" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SIGNING -in "$safe/schluessel.enc" | tar -x -C "$dir"
+          elif [ ! -f "$dir/browse42.jks" ]; then
             openssl rand -hex 24 > "$dir/password"
             keytool -genkeypair -keystore "$dir/browse42.jks" -storepass "$(cat "$dir/password")" -keypass "$(cat "$dir/password")" \
               -alias browse42 -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Browse42" -noprompt
           fi
+          if [ -n "$SIGNING" ] && [ ! -f "$safe/schluessel.enc" ]; then
+            tar -c -C "$dir" browse42.jks password | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:SIGNING -out "$safe/schluessel.enc"
+            echo "NEU_GESICHERT=1" >> "$GITHUB_ENV"
+          fi
           echo "::add-mask::$(cat "$dir/password")"
           echo "BROWSE42_KEYSTORE=$dir/browse42.jks" >> "$GITHUB_ENV"
           echo "BROWSE42_KEYSTORE_PASSWORD=$(cat "$dir/password")" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        if: env.NEU_GESICHERT == '1'
+        with: { path: ~/.browse42-sicher, key: browse42-android-signing-v2 }
       - name: Prüfen und bauen
         env:
           BROWSE42_BUILD: ${{ github.run_number }}

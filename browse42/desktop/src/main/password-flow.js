@@ -29,9 +29,12 @@ class PasswordFlow {
     const wc = tab.wc;
     if (!answer || !wc || hostOf(wc.mainFrame.url) !== hostOf(url) || !isWeb(wc.mainFrame.url)) return;
     if (answer.manage) return tab.win.openInternal('passwoerter');
+    const hit = list.find((e) => e.id === answer.id);
+    if (hit && this.app.store.get('lockFill') && !(await this.app.unlock(`Passwort für ${hit.host} einsetzen`))) return;
+    // Während der Abfrage kann die Seite gewechselt haben.
+    if (tab.gone || tab.wc !== wc || hostOf(wc.mainFrame.url) !== hostOf(url) || !isWeb(wc.mainFrame.url)) return;
     wc.focus();
     if (answer.suggestion) return wc.mainFrame.send('pw-fill', { password: suggestion, fresh: true });
-    const hit = list.find((e) => e.id === answer.id);
     if (hit) { const { username, password } = this.app.passwords.reveal(hit.id); wc.mainFrame.send('pw-fill', { username, password }); }
   }
   submitted(tab, url, { username, password }) {

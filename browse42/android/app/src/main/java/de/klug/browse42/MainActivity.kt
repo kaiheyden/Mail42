@@ -3,6 +3,9 @@ package de.klug.browse42
 import android.app.Activity
 import android.app.DownloadManager
 import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
 import android.app.UiModeManager
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
@@ -53,7 +56,7 @@ class MainActivity : ComponentActivity() {
         files?.onReceiveValue(picked); files = null; photo = null
     }
     private val askRights = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> val f = rightsDone; rightsDone = null; f?.invoke(if (rightsAny) r.values.any { it } else r.values.all { it }) }
-    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val f = unlocked; unlocked = null; if (r.resultCode == RESULT_OK) { unlockedUntil = System.currentTimeMillis() + 60_000; f?.invoke() } }
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val f = unlocked; unlocked = null; if (r.resultCode == RESULT_OK) { unlockedUntil = System.currentTimeMillis() + 300_000; f?.invoke() } }
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> val f = opened; opened = null; if (u != null) f?.invoke(u) }
     private var said: ((String?) -> Unit)? = null
     private val listen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val f = said; said = null; f?.invoke(r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()?.ifEmpty { null }) }
@@ -149,12 +152,18 @@ class MainActivity : ComponentActivity() {
         }
         if (images) rights(listOf(android.Manifest.permission.CAMERA)) { show(it) } else show(false)
     }
-    /** Vor dem Anzeigen eines Passworts: Fingerabdruck, Gesicht oder PIN des Handys. Gilt eine Minute. */
-    fun unlock(then: () -> Unit) {
+    /** Passwörter nur nach Fingerabdruck, Gesicht oder PIN des Handys. Gilt fünf Minuten, höchstens bis man die App verlässt. */
+    fun unlock(why: String = "Passwort anzeigen", now: Boolean = false, then: () -> Unit) {
         val k = getSystemService(KeyguardManager::class.java)
-        if (!k.isDeviceSecure || System.currentTimeMillis() < unlockedUntil) return then()
+        if (!k.isDeviceSecure || !now && System.currentTimeMillis() < unlockedUntil) return then()
+        // Ab Android 11 als Blatt über der Seite, davor als eigener Bildschirm.
+        if (Build.VERSION.SDK_INT >= 30) return BiometricPrompt.Builder(this).setTitle(why).setConfirmationRequired(false)
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL).build()
+            .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) { unlockedUntil = System.currentTimeMillis() + 300_000; then() }
+            })
         unlocked = then
-        @Suppress("DEPRECATION") unlock.launch(k.createConfirmDeviceCredentialIntent("Browse42", "Passwort anzeigen"))
+        @Suppress("DEPRECATION") unlock.launch(k.createConfirmDeviceCredentialIntent("Browse42", why))
     }
     fun openFile(vararg types: String, then: (Uri) -> Unit) { opened = then; runCatching { open.launch(arrayOf(*types)) }.onFailure { b.say("Keine App zum Auswählen gefunden.") } }
     fun share(url: String, title: String = "") = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url).putExtra(Intent.EXTRA_SUBJECT, title), null))

@@ -157,14 +157,16 @@ private fun DownloadList(b: Browser) {
 @Composable
 private fun PasswordList(b: Browser, a: MainActivity) {
     var q by remember { mutableStateOf("") }; val all by load(b.version, start = null as List<Entry>?) { b.passwords.list() }; val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf<Pair<Entry, Login?>?>(null) }; var help by remember { mutableStateOf(false) }; var add by remember { mutableStateOf(false) }; var leftover by remember { mutableStateOf<Uri?>(null) }
+    var open by remember { mutableStateOf<Pair<Entry, Login?>?>(null) }; var help by remember { mutableStateOf(false) }; var add by remember { mutableStateOf(false) }; var leftover by remember { mutableStateOf<Uri?>(null) }; var checking by remember { mutableStateOf(false) }; var report by remember { mutableStateOf<Check.Result?>(null) }
     DisposableEffect(open?.second, add) { a.secret(open?.second != null || add || b.active?.isPrivate == true); onDispose { a.secret(b.active?.isPrivate == true) } }
     Head(b, "Passwörter") { IconBtn(Icons.down, "Passwörter importieren") { help = true }; IconBtn(Icons.plus, "Passwort anlegen") { add = true } }
     Field(q, { q = it }, "Passwörter durchsuchen", Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp), icon = Icons.search)
     all?.let { list ->
         val shown = list.filter { q.isBlank() || q.lowercase() in (it.origin + it.username).lowercase() }
         if (list.isEmpty()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Empty("Noch keine Passwörter", "Browse42 fragt beim Anmelden, ob es sie sich merken soll. Oder du holst sie aus Google herüber."); Btn("Aus Google importieren", Look.MAIN) { help = true } }
-        LazyColumn(Modifier.fillMaxSize()) { items(shown, { it.id }) { e -> Row42(e.host, e.username.ifEmpty { "Ohne Benutzernamen" }, lead = { SiteIcon(e.origin) }, onClick = { open = e to null }) { Ic(Icons.chev, 16.dp, c.muted) } } }
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (list.isNotEmpty() && q.isBlank()) item(-1L) { Row42("Passwort-Check", if (checking) "Ich prüfe …" else "Findet schwache, doppelte und geleakte Passwörter", Icons.shield, c.brand, onClick = { if (!checking) a.unlock("Passwörter prüfen") { checking = true; scope.launch { report = runCatching { b.checkPasswords() }.getOrNull(); checking = false; if (report == null) b.say("Die Prüfung hat nicht geklappt.") } } }) { Ic(Icons.chev, 16.dp, c.muted) } }
+            items(shown, { it.id }) { e -> Row42(e.host, e.username.ifEmpty { "Ohne Benutzernamen" }, lead = { SiteIcon(e.origin) }, onClick = { open = e to null }) { Ic(Icons.chev, 16.dp, c.muted) } } }
     }
     open?.let { (e, shown) ->
         var sure by remember { mutableStateOf(false) }
@@ -177,6 +179,10 @@ private fun PasswordList(b: Browser, a: MainActivity) {
             else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.End)) { Btn("Löschen", Look.QUIET) { sure = true }; Btn("Seite öffnen", Look.MAIN) { open = null; b.load(e.origin) } }
         }
     }
+    report?.let { r -> Dialog42(if (r.found.isNotEmpty()) "${r.found.size} von ${r.count} ändern" else if (r.offline) "Nichts gefunden" else "Alles gut", { report = null }) {
+        T(if (r.offline) "Die Prüfung auf Datenlecks ging gerade nicht. Bist du online?" else (if (r.found.isEmpty()) "Keine schwachen, doppelten oder geleakten Passwörter. Keine Panik. " else "") + "Kein Passwort hat dafür dein Handy verlassen.", color = c.muted)
+        if (r.found.isNotEmpty()) Group { r.found.forEach { (e, why) -> Row42(e.host, (listOf(e.username).filter(String::isNotEmpty) + why.map { it.text }).joinToString("\n"), lead = { SiteIcon(e.origin) }, onClick = { report = null; b.newTab(e.origin, false) }) } }
+    } }
     if (add) Dialog42("Neues Passwort", { add = false }) {
         var url by remember { mutableStateOf("") }; var user by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; val target = Urls.resolve(url, b.settings.engine.value)?.takeIf { !it.search }?.url
         Field(url, { url = it }, "Webseite", options = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Uri)); Field(user, { user = it }, "Benutzername", options = KeyboardOptions(KeyboardCapitalization.None, false)); Field(pass, { pass = it }, "Passwort", options = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Password))
@@ -219,6 +225,7 @@ private fun SettingsPage(b: Browser, a: MainActivity) {
             Row42("Browserdaten löschen", "Verlauf, Cookies, Zwischenspeicher", Icons.trash, onClick = { clear = true })
         }
         Group("Passwörter") { SwitchRow("Passwörter merken", "Browse42 fragt nach dem Anmelden. Ausschalten, wenn du zum Beispiel Enpass benutzt.", Icons.key, s.savePasswords.value) { s.savePasswords.value = it }
+            SwitchRow("Vor dem Einsetzen bestätigen", "Mit Fingerabdruck, Gesicht oder PIN. Danach fünf Minuten lang ohne Nachfrage.", on = s.lockFill.value) { if (it) s.lockFill.value = true else a.unlock("Schutz ausschalten", true) { s.lockFill.value = false } }
             Row42("Enpass oder anderer Passwort-Manager", "Öffnet die Android-Einstellung für automatisches Ausfüllen", onClick = { runCatching { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:none"))) }.onFailure { b.say("Diese Einstellung gibt es auf deinem Handy nicht.") } }) { Ic(Icons.chev, 16.dp, c.muted) }
             s.neverSave.value.sorted().forEach { o -> Row42(Urls.bareHost(o), "Wird nie gemerkt") { IconBtn(Icons.close, "Ausnahme entfernen", size = 17.dp, color = c.muted) { s.neverSave.value -= o } } } }
         Group("Geräte") { Row42("Tabs und Verlauf abgleichen", if (b.sync.on) "Eingerichtet mit ${b.sync.mail}" else "Verschlüsselt über dein Postfach", Icons.screen, onClick = { b.screen = Screen.DEVICES }) { Ic(Icons.chev, 16.dp, c.muted) } }

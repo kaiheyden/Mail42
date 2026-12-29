@@ -1,25 +1,22 @@
 'use strict';
 // Was die eigenen Seiten (Startseite, Verlauf, Einstellungen …) dürfen. Jeder Aufruf kommt geprüft aus main.js.
 const fs = require('node:fs');
-const { app, dialog, systemPreferences, clipboard, safeStorage } = require('electron');
+const { app, dialog, clipboard, safeStorage, net } = require('electron');
+const { check: passwordCheck } = require('./password-check');
 const { SPACES } = require('./window');
 const { ENGINES, isWeb, prettyUrl, resolveInput } = require('./urls');
 
 const str = (v, max = 4000) => String(v ?? '').slice(0, max);
 
 function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, parsePasswordCsv, PERMISSIONS }) {
-  let unlockedUntil = 0;
-  /** Passwörter im Klartext nur nach Touch ID oder Mac-Passwort, für zwei Minuten. */
-  const unlock = async (why) => {
-    if (process.platform !== 'darwin' || Date.now() < unlockedUntil || !systemPreferences.canPromptTouchID()) return true;
-    try { await systemPreferences.promptTouchID(why); unlockedUntil = Date.now() + 120000; return true; } catch { return false; }
-  };
+  const unlock = (why) => b.unlock(why);
   const cleanUrl = (u) => { const r = resolveInput(str(u), b.store.get('engine')); return r && !r.search && isWeb(r.url) ? r.url : null; };
   const importMarks = (items) => { const n = b.store.importBookmarks(items); b.bookmarksChanged(); return { added: n, total: items.length }; };
 
   return {
     info: (t) => ({ settings: b.store.settings(), engines: Object.entries(ENGINES).map(([id, e]) => ({ id, name: e.name })), dark: b.isDark(), isPrivate: t.win.isPrivate, version: app.getVersion(), chromium: process.versions.chrome, mac: process.platform === 'darwin', isDefault: app.isDefaultProtocolClient('https'), passwords: b.passwords.available(), downloadDir: b.store.get('downloadDir') || app.getPath('downloads') }),
-    set: (_t, key, value) => {
+    set: async (_t, key, value) => {
+      if (key === 'lockFill' && !value && !(await b.unlock('Schutz ausschalten', true))) return b.notifyPages('settings');
       if (['tiles', 'adblockOff', 'neverSave', 'downloadDir', 'reader'].includes(key)) return;
       b.store.set(key, value);
       if (key === 'theme') b.applyTheme();
@@ -73,6 +70,10 @@ function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, 
     // Passwörter
     passwords: () => b.passwords.list(),
     reveal: async (_t, id) => ((await unlock('Passwort anzeigen')) ? b.passwords.reveal(id) : null),
+    checkPasswords: async () => {
+      if (!(await unlock('Passwörter prüfen'))) return null;
+      return passwordCheck(b.passwords.list().map((e) => b.passwords.reveal(e.id)), async (p) => { const r = await net.fetch('https://api.pwnedpasswords.com/range/' + p, { credentials: 'omit', headers: { 'Add-Padding': 'true' }, signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error(r.status); return r.text(); });
+    },
     copyPassword: async (t, id) => {
       if (!(await unlock('Passwort kopieren'))) return;
       const p = b.passwords.reveal(id); if (!p) return;

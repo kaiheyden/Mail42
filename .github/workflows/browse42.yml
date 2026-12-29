@@ -1,0 +1,117 @@
+name: Browse42
+
+# Baut den Browser Browse42 für Mac und Windows, testet ihn dort und legt beides als Testversion ab:
+# .../releases/download/testversion-browse42-desktop/Browse42-arm64.dmg (Browse42-x64.dmg, Browse42-Setup.exe)
+# Läuft nur, wenn sich etwas am Browser ändert.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['browse42/desktop/**', '.github/workflows/browse42.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: browse42-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: browse42/desktop
+
+env:
+  VERSION: 0.2.${{ github.run_number }}
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+jobs:
+  mac:
+    runs-on: macos-15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: browse42/desktop/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - name: Bedienung testen
+        timeout-minutes: 10
+        run: npm run test:e2e
+      - name: Apps bauen
+        run: npx electron-builder --mac --publish never -c.extraMetadata.version=$VERSION
+      - uses: actions/cache@v4
+        with: { path: "${{ runner.temp }}/browse42-signing", key: browse42-mac-signing-v1 }
+      - name: Signieren und verpacken
+        run: |
+          build/mac-sign.sh "$RUNNER_TEMP/browse42-signing" dist/mac-arm64/Browse42.app dist/mac/Browse42.app
+          for a in arm64 x64; do
+            src=dist/mac; [ $a = arm64 ] && src=dist/mac-arm64
+            stage="$RUNNER_TEMP/dmg-$a"; mkdir -p "$stage"; ditto "$src/Browse42.app" "$stage/Browse42.app"; ln -s /Applications "$stage/Programme"
+            for i in 1 2 3; do hdiutil create -volname Browse42 -srcfolder "$stage" -ov -format ULFO "dist/Browse42-$a.dmg" && break; sleep 5; done
+          done
+          ls -la dist/*.dmg
+      - name: Startet die fertige App?
+        run: |
+          mkdir -p screenshots
+          BROWSE42_TEST=1 dist/mac-arm64/Browse42.app/Contents/MacOS/Browse42 --data-dir="$RUNNER_TEMP/b42" https://de.wikipedia.org/wiki/Per_Anhalter_durch_die_Galaxis > "$RUNNER_TEMP/b42.log" 2>&1 &
+          pid=$!; sleep 15; screencapture -x screenshots/mac-seite.png || true
+          kill -0 $pid || { cat "$RUNNER_TEMP/b42.log"; exit 1; }
+          kill $pid; sleep 3; grep -v ERROR "$RUNNER_TEMP/b42.log" | head -20 || true
+          sips -Z 1600 screenshots/mac-seite.png || true
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "browse42/desktop/dist/*.dmg", retention-days: 14, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: bild-mac, path: browse42/desktop/screenshots, retention-days: 7 }
+
+  windows:
+    runs-on: windows-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: browse42/desktop/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - name: Bedienung testen
+        timeout-minutes: 10
+        run: npm run test:e2e
+      - name: Setup bauen
+        run: npx electron-builder --win --publish never "-c.extraMetadata.version=$env:VERSION"
+      - name: Installieren und starten
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          Start-Process dist\Browse42-Setup.exe -ArgumentList "/S" -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\browse42\Browse42.exe"
+          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 | Select-Object FullName; Write-Error "Nicht installiert"; exit 1 }
+          Get-Process Browse42 -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          $env:BROWSE42_TEST = "1"
+          $p = Start-Process $exe -ArgumentList "--data-dir=$env:RUNNER_TEMP\b42", "https://de.wikipedia.org/wiki/Per_Anhalter_durch_die_Galaxis" -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { Write-Error "Beendet mit $($p.ExitCode)"; exit 1 }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save((Join-Path (Resolve-Path screenshots) "windows-seite.png"))
+          Get-Process Browse42 -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: browse42/desktop/dist/Browse42-Setup.exe, retention-days: 14, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: bild-windows, path: browse42/desktop/screenshots, retention-days: 7 }
+
+  testversion:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write } # legt die Testversion als Release ab
+    defaults: { run: { working-directory: . } }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: paket, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}", TAG: testversion-browse42-desktop, GH_REPO: "${{ github.repository }}" }
+        run: |
+          echo "{\"version\":\"$VERSION\"}" > paket/version.json
+          title="Browse42 $VERSION für Mac und Windows"
+          notes="Automatisch gebaute und getestete Testversion aus ${GITHUB_SHA:0:7}. Mac mit M-Chip: Browse42-arm64.dmg, Mac mit Intel: Browse42-x64.dmg, Windows: Browse42-Setup.exe."
+          gh release view $TAG >/dev/null 2>&1 && gh release edit $TAG --title "$title" --notes "$notes" || gh release create $TAG --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+          ls -la paket
+          gh release upload $TAG paket/*.dmg paket/*.exe paket/*.png paket/version.json --clobber

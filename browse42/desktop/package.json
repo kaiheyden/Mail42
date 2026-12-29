@@ -1,0 +1,26 @@
+{
+  "name": "browse42",
+  "productName": "Browse42",
+  "version": "0.2.0",
+  "description": "Browse42 – das Netz, klar und ruhig.",
+  "author": "Browse42",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:e2e": "node --test --test-concurrency=1 \"test/e2e/*.test.js\"",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3",
+    "@ghostery/adblocker-electron-preload": "2.20.3",
+    "tldts": "^7.4.10"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright": "^1.63.0"
+  }
+}

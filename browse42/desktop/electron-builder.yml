@@ -1,0 +1,54 @@
+appId: de.klug.browse42
+productName: Browse42
+copyright: GPL-3.0
+directories: { output: dist, buildResources: build }
+files:
+  - src/**/*
+  - package.json
+  - "!**/*.{map,ts,md}"
+  - "!node_modules/**/{test,tests,esm}/**"
+asar: true
+electronLanguages: [de, en, en-US]
+protocols:
+  - name: Webseiten
+    schemes: [http, https]
+fileAssociations:
+  - { ext: html, name: Webseite, role: Viewer }
+  - { ext: htm, name: Webseite, role: Viewer }
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.png
+  target: [{ target: dir, arch: [arm64, x64] }]
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  notarize: false
+  darkModeSupport: true
+  extendInfo:
+    NSCameraUsageDescription: Webseiten, denen du es erlaubst, können die Kamera nutzen.
+    NSMicrophoneUsageDescription: Webseiten, denen du es erlaubst, können das Mikrofon nutzen.
+    NSLocationUsageDescription: Webseiten, denen du es erlaubst, können deinen Standort sehen.
+    NSBluetoothAlwaysUsageDescription: Webseiten, denen du es erlaubst, können Bluetooth-Geräte nutzen.
+    NSLocalNetworkUsageDescription: Damit du Geräte in deinem Netz öffnen kannst, zum Beispiel den Router.
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }]
+  artifactName: Browse42-Setup.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  include: build/installer.nsh
+  differentialPackage: false
+  installerLanguages: [de_DE]
+linux:
+  target: [dir]
+  icon: build/icon.png
+  category: Network

@@ -1,0 +1,51 @@
+body { background: var(--page); overflow-y: auto; }
+:root { scrollbar-width: thin; scrollbar-color: var(--strong) transparent; }
+/* Startseite */
+.start { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 24px 90px; position: relative; overflow: hidden; }
+.halo { position: absolute; inset: -20%; pointer-events: none; filter: blur(70px); opacity: .5; }
+.halo i { position: absolute; width: 46vw; height: 46vw; border-radius: 50%; left: 50%; top: 42%; translate: -50% -50%; }
+.halo i:first-child { background: radial-gradient(circle, rgba(70,140,255,.32), transparent 65%); animation: drift1 26s ease-in-out infinite alternate; }
+.halo i:last-child { background: radial-gradient(circle, rgba(255,138,31,.28), transparent 65%); animation: drift2 31s ease-in-out infinite alternate; }
+:root.dark .halo { opacity: .75; }
+@keyframes drift1 { from { transform: translate(-26%, -8%) scale(1); } to { transform: translate(-6%, 12%) scale(1.15); } }
+@keyframes drift2 { from { transform: translate(24%, 10%) scale(1.1); } to { transform: translate(8%, -12%) scale(.95); } }
+.start > *:not(.halo) { position: relative; }
+.mark { font: 600 92px/1 Grotesk; letter-spacing: -.055em; }
+.word { font-size: 11px; letter-spacing: .42em; color: var(--muted); margin: 10px 0 34px .42em; }
+.ask { width: min(580px, 100%); height: 52px; border-radius: 26px; border: 1px solid var(--line); background: var(--card); display: flex; align-items: center; gap: 12px; padding: 0 20px; color: var(--faint); transition: border-color .15s, box-shadow .15s; box-shadow: 0 2px 14px rgba(0,0,0,.04); }
+.ask:focus-within { border-color: var(--link); box-shadow: 0 4px 24px rgba(0,0,0,.08); }
+.ask input { flex: 1; border: 0; outline: 0; background: none; font-size: 15px; color: var(--text); }
+.tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 34px; max-width: 660px; }
+.tile { position: relative; width: 100px; padding: 14px 6px 10px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; transition: background .14s; }
+.tile:hover { background: color-mix(in srgb, var(--strong) 45%, transparent); }
+.tile .face { width: 50px; height: 50px; border-radius: 15px; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; font: 600 20px Grotesk; }
+.tile .face .fav { width: 24px; height: 24px; border-radius: 5px; } .tile .face svg { width: 18px; height: 18px; color: var(--faint); }
+.tile span { font-size: 12px; max-width: 100%; color: var(--muted); }
+.tile .kill { position: absolute; top: 4px; right: 14px; width: 22px; height: 22px; border-radius: 11px; background: var(--accent); color: var(--on-accent); display: none; place-items: center; } .tile .kill svg { width: 11px; height: 11px; }
+.editing .tile .kill { display: grid; } .editing .tile { cursor: grab; } .tile.over { background: var(--strong); }
+.foot { position: absolute !important; bottom: 24px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 12px; color: var(--faint); }
+.corner { position: absolute !important; right: 18px; bottom: 16px; }
+.secret-note { max-width: 430px; text-align: center; color: var(--muted); margin-top: 26px; }
+/* Seiten */
+.wrap { max-width: 800px; margin: 0 auto; padding: 44px 28px 90px; }
+.top { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; } .top h1 { font-size: 27px; font-weight: 600; letter-spacing: -.025em; margin: 0; flex: 1; white-space: nowrap; }
+.top .field { width: 240px; border-radius: 18px; padding: 0 16px; }
+.day { font-size: 12px; font-weight: 500; color: var(--muted); margin: 26px 12px 6px; }
+.line { display: flex; align-items: center; gap: 13px; min-height: 44px; padding: 5px 12px; border-radius: 12px; }
+.line:hover { background: var(--hover); } .line > .grow { flex: 1; min-width: 0; } .line small { color: var(--faint); font-size: 12.5px; } .line time { color: var(--faint); font-size: 12px; width: 38px; font-variant-numeric: tabular-nums; }
+.line .two { display: flex; gap: 10px; align-items: baseline; } .line .two small { flex: 0 1 auto; }
+.line .do { display: flex; gap: 2px; opacity: 0; } .line:hover .do, .line:focus-within .do { opacity: 1; }
+.ib { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); } .ib:hover { background: var(--strong); color: var(--text); }
+.empty { text-align: center; color: var(--muted); padding: 90px 20px; } .empty b { display: block; font: 600 64px/1 Grotesk; letter-spacing: -.05em; opacity: .13; color: var(--text); margin-bottom: 16px; }
+.prog { height: 3px; border-radius: 2px; background: var(--strong); overflow: hidden; margin: 5px 0 2px; } .prog i { display: block; height: 100%; background: var(--brand); }
+.group { background: var(--card); border: 1px solid var(--line); border-radius: 18px; margin-bottom: 26px; overflow: hidden; }
+.group > div { display: flex; align-items: center; gap: 16px; padding: 13px 18px; min-height: 56px; } .group > div + div { border-top: 1px solid var(--line); }
+.group .grow { flex: 1; min-width: 0; } .group small { display: block; color: var(--muted); font-size: 12.5px; }
+.cap { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 0 18px 8px; }
+.seg { display: flex; background: var(--surface); border-radius: 11px; padding: 3px; } .seg button { padding: 5px 13px; border-radius: 8px; font-size: 13px; color: var(--muted); } .seg button.on { background: var(--card); color: var(--text); font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,.12); } :root.dark .seg button.on { background: #3A3A38; }
+select.pick { height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); padding: 0 10px; font-size: 13px; }
+dialog { border: 0; border-radius: 20px; padding: 22px; width: 400px; max-width: calc(100vw - 32px); background: var(--card); color: var(--text); box-shadow: var(--shadow); } :root.dark dialog { background: #161615; }
+dialog::backdrop { background: rgba(0,0,0,.35); } dialog h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; } dialog p { margin: 0 0 6px; color: var(--muted); }
+dialog label.f { display: block; font-size: 12px; color: var(--muted); margin-top: 12px; } dialog .field { margin-top: 4px; color: var(--text); font-size: 13.5px; } dialog label.c { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.tip { background: var(--surface); border-radius: 16px; padding: 16px 18px; margin-bottom: 20px; color: var(--muted); } .tip b { color: var(--text); font-weight: 600; } .tip ol { margin: 6px 0 12px; padding-left: 20px; }

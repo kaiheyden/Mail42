@@ -33,6 +33,7 @@ class AbgleichTest {
         val pdf = "%PDF-1.7 ".toByteArray() + ByteArray(4000) { 7 }; assertEquals(null, sync.draft("Grüße: ein Titel, der länger ist als eine Zeile im Kopf einer Mail 👋 und weiter", "https://ü.example/", pdf))
         val raw = peer().getJSONArray("drafts").getString(0); assertTrue(raw.startsWith("From: kai@example.com\r\nSubject: =?UTF-8?B?R3LDvMOfZ")); val parts = raw.split("--" + Regex("boundary=\"([^\"]+)").find(raw)!!.groupValues[1])
         assertEquals(4, parts.size); assertTrue(pdf.contentEquals(java.util.Base64.getMimeDecoder().decode(parts[2].substringAfter("\r\n\r\n")))); assertTrue("https://ü.example/" in String(java.util.Base64.getMimeDecoder().decode(parts[1].substringAfter("\r\n\r\n"))))
+        peer("/mail?from=bank.example&code=482913"); assertEquals("482913", sync.mailCode("https://www.bank.example/") { true }!!.code); assertEquals(null, sync.mailCode("https://andere.example/", 0) { true }!!.code)
         sync.leave()
     }
 }

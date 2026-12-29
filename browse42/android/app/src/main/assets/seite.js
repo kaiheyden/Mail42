@@ -13,13 +13,25 @@
   const isNew = (el) => isPass(el) && (/new-password/.test(el.autocomplete) || inputs(el.form || document).filter((i) => isPass(i) && visible(i)).length > 1 || /neu|new|regist|signup|confirm|wiederhol/i.test(`${el.name} ${el.id}`));
   const userFor = (pass) => { const all = inputs(pass.form || document), before = all.slice(0, Math.max(0, all.indexOf(pass))).filter(text); return before.filter(isUser).pop() || before.filter(visible).pop() || null; };
   const field = (el) => isPass(el) || (isUser(el) && (inputs(el.form || document).some(isPass) || /username/.test(el.autocomplete)));
-  let target = null, lastUser = '', sent = '';
-  addEventListener('focusin', (e) => { if (field(e.target) && visible(e.target)) { target = e.target; tell({ t: 'offer', fresh: isNew(target) && !target.value }); } }, true);
-  addEventListener('focusout', (e) => { if (e.target === target) tell({ t: 'hide' }); }, true);
+  const oneChar = (i) => i.maxLength === 1 && /^(text|tel|number|)$/.test(i.getAttribute('type') || '');
+  const codeField = (el) => el instanceof HTMLInputElement && /^(text|tel|number|)$/.test(el.getAttribute('type') || '') && (/one-time-code/.test(el.autocomplete)
+    || /\b(otp|totp|2fa|mfa|tan)\b|one.?time|passcode|(verif\w*|security|auth\w*|login|sms|e?mail|sicherheits|best(ä|ae)tigungs|einmal|anmelde)[ _-]?(code|pin)|code eingeben|enter.{0,12}code/i.test(`${el.name} ${el.id} ${el.placeholder} ${el.getAttribute('aria-label') || ''} ${el.labels && el.labels[0] ? el.labels[0].textContent.slice(0, 80) : ''}`.replace(/([a-z])([A-Z])/g, '$1 $2')));
+  let target = null, codeTarget = null, lastUser = '', sent = '';
+  addEventListener('focusin', (e) => {
+    if (field(e.target) && visible(e.target)) { target = e.target; tell({ t: 'offer', fresh: isNew(target) && !target.value }); }
+    else if (codeField(e.target) && visible(e.target) && !e.target.value) { codeTarget = e.target; tell({ t: 'code' }); }
+  }, true);
+  addEventListener('focusout', (e) => { if (e.target === target || e.target === codeTarget) tell({ t: 'hide' }); }, true);
   const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true })); };
   bridge.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.blob) return blob(m.blob, m.name);
+    if (m.code) {
+      if (!codeTarget || !codeTarget.isConnected) return;
+      const row = inputs(codeTarget.form || document).filter(oneChar);
+      if (oneChar(codeTarget) && row.length >= m.code.length) [...m.code].forEach((c, i) => set(row[i], c)); else set(codeTarget, m.code);
+      return;
+    }
     if (!target || !target.isConnected) return;
     const root = target.form || document;
     if (m.fresh) { inputs(root).filter((i) => isPass(i) && visible(i) && !/current-password/.test(i.autocomplete)).forEach((i) => set(i, m.password)); return; }

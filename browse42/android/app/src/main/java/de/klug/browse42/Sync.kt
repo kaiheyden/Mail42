@@ -66,6 +66,15 @@ class Sync(private val store: Store, private val vault: Vault, private val hooks
         } catch (e: ImapNo) { if (e.login) e.message else "Das Postfach hat den Entwurf abgelehnt. Vielleicht ist die Seite zu groß." }
         catch (e: Exception) { "Das Postfach ist gerade nicht erreichbar." } finally { i?.close() }
     }
+    /** Wartet bis zu einer Minute auf eine Mail mit Anmeldecode für diese Seite. Blockiert, wirft bei Netzfehlern. */
+    fun mailCode(url: String, ms: Long = 60_000, alive: () -> Boolean): MailCode.Found? {
+        val c = conf() ?: return null; val i = Imap(c.getString("host"), c.getInt("port"), c.getString("user"), secret().getString("pass"), factory); val end = System.currentTimeMillis() + ms; var other: MailCode.Found? = null
+        try {
+            i.connect(); i.login()
+            while (alive()) { val r = MailCode.pick(i.recent(), url); if (r?.code != null) return r; other = r; if (System.currentTimeMillis() > end) break; Thread.sleep(2000) }
+            return other
+        } finally { i.close() }
+    }
     fun code(): String = runCatching { secret().getString("code") }.getOrDefault("")
     fun devices(): List<Device> = JSONObject(store.kv("sync.devices") ?: "{}").let { o -> o.keys().asSequence().map { k -> val d = o.getJSONObject(k); val t = d.getJSONArray("tabs"); Device(k, d.getString("name"), d.getString("os"), d.getLong("at"), (0 until t.length()).map { i -> t.getJSONObject(i).let { RemoteTab(it.getString("url"), it.optString("title")) } }) }.filter { System.currentTimeMillis() - it.at < 60 * 86_400_000L }.sortedByDescending { it.at }.toList() }
 

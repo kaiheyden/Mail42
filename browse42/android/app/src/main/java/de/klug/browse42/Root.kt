@@ -243,6 +243,7 @@ private fun FindBar(b: Browser) {
 private fun OfferBar(b: Browser, o: Offer, modifier: Modifier) = CompositionLocalProvider(LocalColors provides Dark) {
     LazyRow(modifier.fillMaxWidth().background(Color.Black).padding(vertical = 6.dp), contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(o.entries) { e -> Chip(Icons.key, e.username.ifEmpty { "Ohne Namen" }, if (e.other) e.host else null) { b.fill(o, e) } }
+        if (o.code) item { Chip(Icons.key, "Code aus Mail holen", "Nur vom passenden Absender") { b.fetchCode(o) } }
         if (o.fresh != null) item { Chip(Icons.key, "Sicheres Passwort", o.fresh) { b.fill(o, null) } }
     }
 }

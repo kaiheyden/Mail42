@@ -79,6 +79,15 @@ class Imap(private val host: String, private val port: Int, private val user: St
         val to = Mail.draftsFolder(cmd("LIST \"\" \"*\"").first.map { it.text to it.data }) ?: return false
         sock.soTimeout = 120_000; cmd("APPEND ${q(to)} (\\Draft \\Seen)", message); return true
     }
+    /** Die jüngsten Mails im Posteingang, neueste zuerst. Nur lesend, nichts wird als gelesen markiert. */
+    fun recent(count: Int = 8): List<MailCode.Letter> {
+        val n = cmd("EXAMINE INBOX").first.firstNotNullOfOrNull { Regex("^\\* (\\d+) EXISTS", RegexOption.IGNORE_CASE).find(it.text)?.groupValues?.get(1)?.toInt() } ?: 0; if (n == 0) return emptyList()
+        val format = java.text.SimpleDateFormat("d-MMM-yyyy HH:mm:ss Z", java.util.Locale.US)
+        return cmd("FETCH ${maxOf(1, n - count + 1)}:$n (INTERNALDATE BODY.PEEK[]<0.150000>)").first.mapNotNull { l ->
+            val at = Regex("INTERNALDATE \"([^\"]+)\"", RegexOption.IGNORE_CASE).find(l.text)?.let { runCatching { format.parse(it.groupValues[1].trim())!!.time }.getOrNull() } ?: return@mapNotNull null
+            MailCode.Letter(at, String(l.data ?: return@mapNotNull null, Charsets.ISO_8859_1))
+        }.reversed()
+    }
     private fun uid(l: Line) = Regex("UID (\\d+)", RegexOption.IGNORE_CASE).find(l.text)?.groupValues?.get(1)?.toLong()
     private fun items(range: String, what: String) = cmd("UID FETCH $range (UID $what)").first.filter { Regex("^\\* \\d+ FETCH", RegexOption.IGNORE_CASE).containsMatchIn(it.text) }.mapNotNull { l -> uid(l)?.let { MailItem(it, l.data ?: ByteArray(0)) } }
     fun fetch(range: String): List<MailItem> { news = false; return items(range, "BODY.PEEK[]") }

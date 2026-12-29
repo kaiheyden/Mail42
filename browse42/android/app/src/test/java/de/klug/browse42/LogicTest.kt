@@ -101,4 +101,14 @@ class LogicTest {
         assertEquals(listOf(1L, 2L), r.found.map { it.first.id }); assertEquals(listOf(Check.Why.LEAK, Check.Why.TWICE), r.found[0].second); assertTrue(asked.size == 2 && asked.all { it.length == 5 })
         assertTrue(Check.run(all) { error("kein Netz") }.offline)
     }
+    @Test fun codesAusMails() {
+        for ((t, c) in listOf("Dein Code lautet 482913. Er gilt bis 2026." to "482913", "Ihr Bestätigungscode: 123 456" to "123456", "G-771204 is your Google verification code" to "771204", "Use code AB3K9Z to sign in" to "AB3K9Z", "Rechnung 4711889 über 1234,50 € vom 12.03.2026" to "", "PIN 4821" to "4821", "https://x.example/code/123456" to "")) assertEquals(t, c, MailCode.codeIn(t))
+        val now = System.currentTimeMillis(); fun mail(head: String, body: String, age: Long = 1) = listOf(MailCode.Letter(now - age * 60_000, String("From: Dienst <x@mail.bank.example>\r\n$head\r\n\r\n$body".toByteArray(), Charsets.ISO_8859_1)))
+        val m = mail("Subject: Hallo", "Ihr Code: 482913"); assertEquals("482913", MailCode.pick(m, "https://www.bank.example/login")!!.code)
+        MailCode.pick(m, "https://bank-example.test/")!!.let { assertEquals(null, it.code); assertEquals("mail.bank.example", it.from) }; assertEquals(null, MailCode.pick(mail("Subject: x", "Code 482913", 16), "https://bank.example/"))
+        assertTrue(MailCode.belongs("accountprotection.microsoft.com", "https://login.live.com/")); assertTrue(!MailCode.belongs("a.github.io", "https://b.github.io/")); assertTrue(!MailCode.belongs("com", "https://x.com/"))
+        val html = java.util.Base64.getMimeEncoder().encodeToString("<style>.a{width:600000px}</style><p>Code</p><b>551290</b>".toByteArray())
+        assertEquals("778899", MailCode.pick(mail("Subject: =?utf-8?B?R3LDvMOfZQ==?=\r\nContent-Type: multipart/alternative; boundary=\"g\"", "--g\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nBest=C3=A4tigungscode: 77=\r\n8899\r\n--g\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: base64\r\n\r\n$html\r\n--g--"), "https://bank.example/")!!.code)
+        assertEquals("551290", MailCode.pick(mail("Subject: x\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64", html), "https://bank.example/")!!.code)
+    }
 }

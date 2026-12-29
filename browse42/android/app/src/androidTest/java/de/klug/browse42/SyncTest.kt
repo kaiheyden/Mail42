@@ -38,6 +38,11 @@ class SyncTest {
             peer("/senden?u=https://geschickt.example/"); wait("Seite vom Rechner") { ui { b.tabs.any { it.url.startsWith("https://geschickt.example") } } }
             assertTrue(b.sync.send(b.sync.devices()[0].id, "https://vom-handy.example/", "Karte")); wait("Seite am Rechner") { peer().getJSONArray("got").toString().contains("vom-handy.example") }
             peer("/leeren"); wait("Gelöschter Verlauf verschwindet auch hier") { b.store.history().none { "handy.example" in it.url || "rechner.example" in it.url } }
+            // Anmeldecode aus der Mail: erst nach dem Tipp, nur vom passenden Absender
+            fun js(code: String): String { var out: String? = null; ui { b.active!!.web!!.evaluateJavascript(code) { out = it } }; wait("Antwort der Seite") { out != null }; return out!! }
+            peer("/mail?from=fremd.example&code=111111"); ui { b.load("http://10.0.2.2:10994/code") }; wait("Codeseite") { ui { b.active!!.title == "Codeseite" && !b.active!!.loading } }
+            js("c.focus()"); wait("Vorschlag") { ui { b.offer?.code == true } }; shot("code"); ui { b.fetchCode(b.offer!!) }; Thread.sleep(3000); assertEquals("\"\"", js("c.value"))
+            peer("/mail?from=10.0.2.2&code=482913"); wait("Code eingesetzt") { js("c.value") == "\"482913\"" }
             b.sync.leave(); assertTrue(!b.sync.on)
         }
     }

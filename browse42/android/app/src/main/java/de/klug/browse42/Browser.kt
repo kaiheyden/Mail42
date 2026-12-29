@@ -103,7 +103,7 @@ enum class Kind { SEARCH, URL, TAB, BOOKMARK, HISTORY }
 data class Suggestion(val kind: Kind, val text: String, val sub: String, val url: String, val tab: Tab? = null, val typed: Boolean = false)
 class Toast(val text: String, val label: String?, val action: (() -> Unit)?)
 /** Vorschläge für ein Anmeldefeld, über der Tastatur. */
-class Offer(val tab: Tab, val url: String, val entries: List<Entry>, val fresh: String?, val reply: JavaScriptReplyProxy)
+class Offer(val tab: Tab, val url: String, val entries: List<Entry>, val fresh: String?, val reply: JavaScriptReplyProxy, val code: Boolean = false)
 
 class Settings(context: Context) {
     private val p = context.getSharedPreferences("einstellungen", Context.MODE_PRIVATE)
@@ -362,6 +362,7 @@ class Browser(val app: Application) {
                 val fresh = if (m.optBoolean("fresh") && settings.savePasswords.value && !tab.isPrivate) Passwords.generate() else null
                 offer = if (list.isEmpty() && fresh == null) null else Offer(tab, origin, list.take(8), fresh, reply)
             }
+            "code" -> { if (tab !== active || !sync.on || waitsCode || !(origin.startsWith("https:") || BuildConfig.DEBUG)) return; keep = true; scope.launch { delay(300); keep = false }; offer = Offer(tab, origin, emptyList(), null, reply, true) }
             "user" -> firstStep = Urls.host(origin) to m.optString("username").take(300)
             "submit" -> {
                 offer = null
@@ -391,6 +392,19 @@ class Browser(val app: Application) {
         offer = null
         val a = Web.activity
         if (entry != null && settings.lockFill.value && a != null) a.unlock("Passwort für ${entry.host} einsetzen") { put(o, entry) } else put(o, entry)
+    }
+    private var waitsCode = false
+    /** Ins Postfach schaut Browse42 erst nach dem Tipp, und nur Codes vom passenden Absender kommen auf die Seite. */
+    fun fetchCode(o: Offer) {
+        offer = null; if (waitsCode) return; waitsCode = true; say("Ich schaue in dein Postfach …"); var here = true
+        scope.launch {
+            val watch = launch { while (true) { here = o.tab in tabs && Urls.origin(o.tab.web?.url ?: "") == Urls.origin(o.url); delay(300) } }
+            val r = withContext(Dispatchers.IO) { runCatching { sync.mailCode(o.url) { here } } }; watch.cancel(); waitsCode = false
+            if (o.tab !in tabs || Urls.origin(o.tab.web?.url ?: "") != Urls.origin(o.url)) return@launch
+            val f = r.getOrNull()
+            say(if (r.isFailure) "Dein Postfach ist gerade nicht erreichbar" else if (f == null) "In den letzten Mails ist kein Code" else if (f.code == null) "Der neueste Code kam von ${f.from} und gehört nicht zu dieser Seite" else "Code von ${f.from} eingesetzt")
+            if (f?.code != null) runCatching { o.reply.postMessage(JSONObject().put("code", f.code).toString()) }
+        }
     }
     private fun put(o: Offer, entry: Entry?) {
         // Nur einsetzen, wenn der Tab noch auf derselben Seite steht.

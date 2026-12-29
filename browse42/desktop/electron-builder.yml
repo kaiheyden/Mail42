@@ -14,6 +14,8 @@ electronLanguages: [de, en, en-US]
 protocols:
   - name: Webseiten
     schemes: [http, https]
+  - name: Links aus Mail42
+    schemes: [browse42-mail]
 fileAssociations:
   - { ext: html, name: Webseite, role: Viewer }
   - { ext: htm, name: Webseite, role: Viewer }

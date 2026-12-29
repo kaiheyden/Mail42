@@ -41,6 +41,8 @@ class App : Application() {
 /** Arbeitsbereiche: getrennte Tabs und getrennte Anmeldungen. Inkognito steht daneben und merkt sich nichts. */
 object Raum {
     const val PRIVAT = "privat"; const val KLUG = "klug"; const val INKOGNITO = "inkognito"
+    /** Erster Vorschlag für ein Mailkonto, bis man etwas anderes einstellt. */
+    fun guess(account: String) = if ("klug" in account.substringAfter('@', "")) KLUG else PRIVAT
     fun name(id: String) = when (id) { KLUG -> "Klug"; INKOGNITO -> "Inkognito"; else -> "Privat" }
 }
 
@@ -128,6 +130,8 @@ class Settings(context: Context) {
     val theme = Pref(p.getInt("theme", 0)) { p.edit { putInt("theme", it) } }
     val textZoom = Pref(p.getInt("textZoom", 100)) { p.edit { putInt("textZoom", it) } }
     val adblockOff = Pref(p.getStringSet("adblockOff", emptySet())!!.toSet()) { p.edit { putStringSet("adblockOff", it) } }
+    /** Mailkonto aus Mail42 → Bereich, in dem seine Links öffnen. */
+    val mailSpaces = Pref(p.getStringSet("mailSpaces", emptySet())!!.associate { it.substringBeforeLast('|') to it.substringAfterLast('|') }) { m -> p.edit { putStringSet("mailSpaces", m.map { "${it.key}|${it.value}" }.toSet()) } }
     val neverSave = Pref(p.getStringSet("neverSave", emptySet())!!.toSet()) { p.edit { putStringSet("neverSave", it) } }
 }
 
@@ -218,6 +222,15 @@ class Browser(val app: Application) {
         if (url.isNotEmpty()) { t.url = url; t.title = "" }
         if (!background) select(t) else { if (url.isNotEmpty()) Web.wake(this, t); save() }
         return t
+    }
+    /** Link aus Mail42: öffnet im Bereich, der zum Mailkonto gehört. Beim ersten Mal lässt sich das mit einem Tipp ändern. */
+    fun openMail(url: String, account: String) {
+        val known = settings.mailSpaces.value; val space = (known[account] ?: Raum.guess(account)).takeIf { Web.privateSupported } ?: Raum.PRIVAT
+        fun open(space: String) { if (active?.let { it.url.isEmpty() && it.group == space } == true) load(url) else newTab(url, false, space = space); active?.external = true }
+        open(space)
+        if (account in known || known.size >= 20 || !Web.privateSupported) return
+        settings.mailSpaces.value += account to space; val other = if (space == Raum.KLUG) Raum.PRIVAT else Raum.KLUG; val t = active
+        say("Aus Mail42 in „${Raum.name(space)}“ geöffnet", "Lieber ${Raum.name(other)}") { settings.mailSpaces.value += account to other; open(other); t?.takeIf { it in tabs }?.let(::close) }
     }
     fun select(t: Tab) {
         active?.takeIf { it !== t }?.let(lesen::pause); t.lastUsed = System.nanoTime(); active = t; if (!t.isPrivate) settings.space.value = t.space; screen = Screen.WEB; finding = false; offer = null

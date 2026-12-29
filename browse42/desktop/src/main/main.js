@@ -2,6 +2,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { app, session, protocol, ipcMain, nativeTheme, Menu, shell, dialog, safeStorage, systemPreferences, net, clipboard, desktopCapturer, nativeImage, powerMonitor } = require('electron');
+const mailLink = require('./mail-link');
 const { Store } = require('./store');
 const { Sync } = require('./sync');
 const { Thought } = require('./thought');
@@ -57,7 +58,7 @@ class Browser {
     this.adblock.load().then(() => this.windows.forEach((w) => w.push()));
     nativeTheme.on('updated', () => this.themeChanged());
     const urls = this.argUrls(process.argv.slice(app.isPackaged ? 1 : 2)).concat(this.earlyUrls || []);
-    this.restore(urls);
+    this.restore(urls.filter((u) => !mailLink.isMailLink(u))); this.openLinks(urls.filter(mailLink.isMailLink));
     this.buildMenu();
     for (const e of ['lock-screen', 'suspend']) powerMonitor.on(e, () => { this.unlockedUntil = 0; });
     this.sync.start(); powerMonitor.on('resume', () => { this.sync.stop(); this.sync.start(); });
@@ -70,7 +71,7 @@ class Browser {
   }
   get running() { return !!this.store; }
   current() { return this.windows.includes(this.lastWindow) ? this.lastWindow : this.windows[this.windows.length - 1] ?? null; }
-  argUrls(argv) { return argv.filter((a) => /^(https?|file):/i.test(a) || (/\.(html?|pdf|svg)$/i.test(a) && fs.existsSync(a))).map((a) => (/^\w+:/.test(a) && !/^[a-z]:\\/i.test(a) ? a : require('node:url').pathToFileURL(path.resolve(a)).href)); }
+  argUrls(argv) { return argv.filter((a) => /^(https?|file|browse42-mail):/i.test(a) || (/\.(html?|pdf|svg)$/i.test(a) && fs.existsSync(a))).map((a) => (/^\w+:/.test(a) && !/^[a-z]:\\/i.test(a) ? a : require('node:url').pathToFileURL(path.resolve(a)).href)); }
 
   // ---------- Sitzungen ----------
   /** Eigene Cookies und Anmeldungen je Arbeitsbereich. „Privat“ ist der Speicher, den es schon immer gab. */
@@ -161,10 +162,23 @@ class Browser {
     else urls.forEach((url) => w.addTab({ url }));
     return w;
   }
-  openUrls(urls) {
+  /** Adressen von außen. Links aus Mail42 kommen in den Bereich, der zum Mailkonto gehört. */
+  openLinks(links) {
+    const web = links.filter((l) => !mailLink.isMailLink(l)); if (web.length) this.openUrls(web);
+    for (const m of links.map(mailLink.parse)) {
+      if (!m) continue;
+      const known = this.store.get('mailSpaces'), space = known[m.account] ?? mailLink.guess(m.account);
+      this.openUrls([m.url], m.account ? space : undefined);
+      if (!m.account || known[m.account] || Object.keys(known).length >= 20) continue;
+      this.store.set('mailSpaces', { ...known, [m.account]: space }); this.notifyPages('settings');
+      this.lastWindow?.toast(`Links aus ${m.account} öffnen in „${space === 'klug' ? 'Klug' : 'Privat'}“. Ändern: Einstellungen`);
+    }
+  }
+  openUrls(urls, space) {
     const w = this.windows.filter((x) => !x.isPrivate).includes(this.lastWindow) ? this.lastWindow : this.windows.find((x) => !x.isPrivate);
-    if (!w) return this.openWindow({ urls: urls.length ? urls : null });
-    urls.forEach((url) => (w.active?.url.startsWith('browse42://start') ? w.active.load(url) : w.addTab({ url })));
+    if (!w) return this.openWindow({ urls: urls.length ? urls : null, space });
+    this.lastWindow = w;
+    if (space && space !== w.space) urls.forEach((url) => w.switchSpace(space, url)); else urls.forEach((url) => (w.active?.url.startsWith('browse42://start') ? w.active.load(url) : w.addTab({ url })));
     if (w.win.isMinimized()) w.win.restore();
     w.win.show(); w.win.focus();
   }
@@ -252,7 +266,7 @@ class Browser {
   }
   async openExternal(tab, url) {
     const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1].toLowerCase();
-    if (!scheme || ['javascript', 'file', 'data', 'vbscript', 'ms-msdt', 'search-ms', 'shell'].includes(scheme) || tab !== tab.win.active) return;
+    if (!scheme || ['javascript', 'file', 'data', 'vbscript', 'ms-msdt', 'search-ms', 'shell', 'browse42-mail'].includes(scheme) || tab !== tab.win.active) return;
     const handler = app.getApplicationNameForProtocol(scheme + '://');
     const known = { mailto: 'dein Mailprogramm', tel: 'die Telefon-App' }[scheme];
     if (!handler && !known) return tab.win.toast(`Für ${scheme}: ist kein Programm eingerichtet.`);
@@ -444,8 +458,8 @@ const TOP_MENU_Y = 84;
 const browser = new Browser();
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', (_e, argv) => { if (browser.running) browser.openUrls(browser.argUrls(argv.slice(1))); });
-  app.on('open-url', (e, url) => { e.preventDefault(); if (!isWeb(url)) return; if (browser.running) browser.openUrls([url]); else (browser.earlyUrls ??= []).push(url); });
+  app.on('second-instance', (_e, argv) => { if (browser.running) browser.openLinks(browser.argUrls(argv.slice(1))); });
+  app.on('open-url', (e, url) => { e.preventDefault(); if (!isWeb(url) && !mailLink.isMailLink(url)) return; if (browser.running) browser.openLinks([url]); else (browser.earlyUrls ??= []).push(url); });
   app.on('open-file', (e, file) => { e.preventDefault(); const url = require('node:url').pathToFileURL(file).href; if (browser.running) browser.openUrls([url]); else (browser.earlyUrls ??= []).push(url); });
   app.on('activate', () => { if (browser.running && !browser.windows.length) browser.openWindow(); });
   app.on('window-all-closed', () => { if (!MAC) app.quit(); });

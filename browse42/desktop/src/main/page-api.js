@@ -17,7 +17,7 @@ function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, 
     info: (t) => ({ settings: b.store.settings(), engines: Object.entries(ENGINES).map(([id, e]) => ({ id, name: e.name })), dark: b.isDark(), isPrivate: t.win.isPrivate, version: app.getVersion(), chromium: process.versions.chrome, mac: process.platform === 'darwin', isDefault: app.isDefaultProtocolClient('https'), passwords: b.passwords.available(), downloadDir: b.store.get('downloadDir') || app.getPath('downloads') }),
     set: async (_t, key, value) => {
       if (key === 'lockFill' && !value && !(await b.unlock('Schutz ausschalten', true))) return b.notifyPages('settings');
-      if (['tiles', 'adblockOff', 'neverSave', 'downloadDir', 'reader'].includes(key)) return;
+      if (['tiles', 'adblockOff', 'neverSave', 'downloadDir', 'reader', 'mailSpaces'].includes(key)) return;
       b.store.set(key, value);
       if (key === 'theme') b.applyTheme();
       if (key === 'bookmarksBar') { b.bookmarksChanged(); b.buildMenu(); }
@@ -113,6 +113,11 @@ function pageApi(b, { chromeProfiles, parseChromeBookmarks, parseBookmarksHtml, 
     // Einstellungen
     permissions: () => b.store.permissions().map((p) => ({ ...p, label: PERMISSIONS[p.kind] || p.kind })),
     removePermission: (_t, origin, kind) => b.store.removePermission(origin, kind),
+    mailSpace: (_t, account, space) => {
+      const m = { ...b.store.get('mailSpaces') }; if (!Object.hasOwn(m, account)) return;
+      if (['privat', 'klug'].includes(space)) m[account] = space; else delete m[account];
+      b.store.set('mailSpaces', m); b.notifyPages('settings');
+    },
     removeException: (_t, list, value) => { if (['adblockOff', 'neverSave'].includes(list)) b.store.set(list, b.store.get(list).filter((x) => x !== value)); },
     makeDefault: () => {
       if (process.platform === 'win32') { require('electron').shell.openExternal('ms-settings:defaultapps'); return; }

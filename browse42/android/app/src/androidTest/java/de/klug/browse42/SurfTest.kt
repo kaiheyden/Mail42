@@ -134,6 +134,16 @@ class SurfTest {
         ui { b.enter(Raum.KLUG); b.tabs.filter { it.space == Raum.KLUG }.forEach(b::close) }; assertEquals("Der Bereich bleibt offen", Raum.KLUG, ui { b.active!!.space })
         ui { val leer = b.active!!; b.enter(Raum.PRIVAT); b.close(leer) }; assertEquals(Raum.PRIVAT, ui { b.active!!.space })
     }
+    @Test fun linksAusMail42() {
+        assumeTrue("WebView zu alt für Arbeitsbereiche", Web.privateSupported)
+        fun mail(p: String, account: String) = app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url(p))).setPackage(app.packageName).putExtra(MAIL_ACCOUNT, account).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        ui { b.settings.mailSpaces.value = emptyMap(); b.enter(Raum.PRIVAT) }
+        mail("/eins", "Kai@Klug.example"); waitFor("in Klug") { b.active!!.space == Raum.KLUG && b.active!!.title == "Seite eins" }; shot("mail-link")
+        ui { b.toast!!.action!!() }; waitFor("doch privat") { b.active!!.space == Raum.PRIVAT && b.active!!.title == "Seite eins" }; assertEquals(mapOf("kai@klug.example" to Raum.PRIVAT), ui { b.settings.mailSpaces.value })
+        ui { b.enter(Raum.KLUG); b.toast = null }; mail("/zwei", "kai@klug.example"); waitFor("gemerkt") { b.active!!.space == Raum.PRIVAT && b.active!!.title == "Seite zwei" }; assertTrue(ui { b.toast == null })
+        ui { b.screen = Screen.SETTINGS }; device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Einstellungen")), 5000); shot("mail-konten")
+        ui { b.screen = Screen.WEB; b.settings.mailSpaces.value = emptyMap() }
+    }
     private val device by lazy { androidx.test.uiautomator.UiDevice.getInstance(inst) }
     private fun node(text: String) = (device.findObjects(androidx.test.uiautomator.By.text(text)) + device.findObjects(androidx.test.uiautomator.By.desc(text))).lastOrNull { runCatching { it.visibleBounds.let { r -> r.height() > 10 && r.width() > 10 } }.getOrDefault(false) }
     private fun find(text: String): androidx.test.uiautomator.UiObject2 {

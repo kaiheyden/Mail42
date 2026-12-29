@@ -243,6 +243,7 @@ async function einstellungen() {
     group('Passwörter', sw('savePasswords', 'Passwörter merken', 'Verschlüsselt auf diesem Computer.'), info.mac ? sw('lockFill', 'Vor dem Einsetzen mit Touch ID bestätigen', 'Danach fünf Minuten lang ohne Nachfrage.') : null, row('Gespeicherte Passwörter', '', h('button.btn', { onclick: () => call('page', 'passwoerter') }, 'Öffnen')), s.neverSave.map((x) => gone(x.replace(/^https?:\/\//, ''), 'Hier nie fragen', () => call('removeException', 'neverSave', x)))),
     group('Deep Thought', row('KI neben der Seite', 'Fasst zusammen, übersetzt, beantwortet Fragen. Eine Seite wird nur geschickt, wenn du fragst.', h('button.btn', { onclick: () => call('think') }, 'Öffnen'))),
     group('Geräte', row('Tabs und Verlauf abgleichen', 'Verschlüsselt über dein Postfach', h('button.btn', { onclick: () => call('page', 'geraete') }, 'Öffnen'))),
+    Object.keys(s.mailSpaces).length ? group('Links aus Mail42', Object.entries(s.mailSpaces).sort().map(([a, id]) => row(a, '', h('div.seg', {}, [['privat', 'Privat'], ['klug', 'Klug']].map(([v, l]) => h('button' + (v === id ? '.on' : ''), { onclick: () => call('mailSpace', a, v) }, l)))))) : null,
     group('Downloads', row('Ordner', info.downloadDir, h('button.btn', { onclick: () => call('chooseDir') }, 'Ändern …')), sw('askDownload', 'Jedes Mal fragen, wohin')),
     group('Über', row(`Browse42 ${info.version}`, `Chromium ${info.chromium}`, upd))));
   scrollTo(0, top);

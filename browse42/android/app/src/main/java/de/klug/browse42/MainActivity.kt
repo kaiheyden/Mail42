@@ -39,6 +39,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 
+/** Zusatz im Aufruf von Mail42: die Adresse des Mailkontos. */
+const val MAIL_ACCOUNT = "de.klug.browse42.MAIL_ACCOUNT"
+
 class MainActivity : ComponentActivity() {
     private val b get() = App.browser
     private var files: ValueCallback<Array<Uri>>? = null
@@ -111,6 +114,9 @@ class MainActivity : ComponentActivity() {
         if (text.isNullOrBlank()) { b.active?.let { if (it.web == null) b.select(it) }; return }
         val url = Urls.resolve(text, b.settings.engine.value)?.url ?: return
         b.editing = false; b.menu = false
+        // Mail42 nennt das Konto, in dem die Mail liegt.
+        val account = i.getStringExtra(MAIL_ACCOUNT)?.trim()?.lowercase()?.takeIf { it.length <= 254 && Regex("[^\\s@|<>\"]+@[^\\s@|<>\"]+").matches(it) }
+        if (account != null && i.action == Intent.ACTION_VIEW) return b.openMail(url, account)
         if (b.active?.let { it.url.isEmpty() && !it.isPrivate } == true) b.load(url) else b.newTab(url, false)
         b.active?.external = i.action != Intent.ACTION_MAIN && i.getStringExtra("from") == null
     }

@@ -253,6 +253,7 @@ object Web {
         if (tab !== b.active) return
         val a = activity ?: return
         val intent = runCatching { if (url.startsWith("intent:")) Intent.parseUri(url, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(url)) }.getOrNull() ?: return
+        intent.removeExtra(MAIL_ACCOUNT) // Den Bereich wählt nur Mail42, keine Webseite.
         val scheme = intent.data?.scheme?.lowercase()
         if (scheme in setOf("file", "content", "javascript", "data")) return
         intent.addCategory(Intent.CATEGORY_BROWSABLE); intent.component = null; intent.selector = null; intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK

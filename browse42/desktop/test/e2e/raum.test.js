@@ -30,3 +30,15 @@ test('Arbeitsbereiche: eigene Tabs, eigene Anmeldungen, überleben den Neustart'
   // Letzter Tab eines Bereichs zu: das Fenster bleibt mit dem anderen offen.
   await b.main((x) => { const w = x.current(); w.switchSpace('klug'); w.closeTab(w.active); }); await until(() => b.main((x) => x.current().space === 'privat' && !x.current().parked.klug));
 });
+test('Links aus Mail42 öffnen im Bereich des Kontos, auch nach einer Änderung', async () => {
+  const link = (p, a) => `browse42-mail://open?account=${encodeURIComponent(a)}&url=${encodeURIComponent(s.url + p)}`;
+  const go = (l) => b.main((x, y) => x.openLinks([y]), l), now = () => b.main((x) => x.current().space);
+  await go(link('/rechnung', 'kai@klug.example')); await until(async () => (await titles()).includes('Seite /rechnung')); assert.equal(await now(), 'klug');
+  await go(link('/urlaub', 'kai@post.example')); await until(async () => (await titles()).includes('Seite /urlaub')); assert.equal(await now(), 'privat');
+  await b.main((x) => { x.current().active.load('browse42://einstellungen/'); }); const page = await until(() => b.app.windows().find((w) => w.url() === 'browse42://einstellungen/'));
+  await page.getByText('kai@post.example').waitFor(); await page.locator('.group > div', { hasText: 'kai@post.example' }).getByText('Klug', { exact: true }).click();
+  await until(() => b.main((x) => x.store.get('mailSpaces')['kai@post.example'] === 'klug'));
+  if (process.env.FOTOS) { await page.getByText('Links aus Mail42').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.FOTOS}/mail-links.png` }); }
+  await go(link('/urlaub2', 'kai@post.example')); await until(async () => (await titles()).includes('Seite /urlaub2')); assert.equal(await now(), 'klug');
+  const n = await b.main((x) => x.current().allTabs().length); await go('browse42-mail://open?account=a@b.example&url=file%3A%2F%2F%2Fetc%2Fpasswd'); assert.equal(await b.main((x) => x.current().allTabs().length), n);
+});

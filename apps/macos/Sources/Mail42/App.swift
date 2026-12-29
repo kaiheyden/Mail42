@@ -79,6 +79,13 @@ private struct WindowAccessor: NSViewRepresentable {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    /// Knöpfe „Löschen“/„Antworten“ in Mitteilungen gleich beim Start anmelden (auch wenn ein Klick darauf
+    /// Mail42 erst startet).
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard Bundle.main.bundleIdentifier != nil, LaunchOptions.current.shot == nil else { return }
+        MailActions.install()
+    }
+
     /// Vor dem Beenden: Gelesen-Markierungen und Verschobenes noch zum Server bringen.
     func applicationWillTerminate(_ notification: Notification) {
         guard LaunchOptions.current.shot == nil, let engine = AppCore.engine else { return }

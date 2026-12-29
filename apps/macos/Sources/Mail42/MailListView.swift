@@ -328,6 +328,10 @@ struct MailListView: View {
             if app.sidebarCollapsed, let hint = app.cleanupHint {
                 CleanupHintStrip(hint: hint, palette: p)
             }
+            // Anhänge ablegen: nur wenn die Ablage etwas braucht (z. B. ein neuer Ordner wartet auf ein Ja).
+            if !app.filingHint.isEmpty {
+                FilingHintStrip(hint: app.filingHint, palette: p)
+            }
             // Kai, 15.12.2026: statt einer Meldung eine leise graue Zeile, wenn ein Konto 15 Minuten nicht antwortet.
             if let line = app.offlineLine {
                 HStack(spacing: 6) {

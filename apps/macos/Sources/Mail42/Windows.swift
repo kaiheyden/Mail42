@@ -486,6 +486,9 @@ enum Notifier {
         if mails.count == 1 {
             content.title = first.sender
             content.body = [first.subject, first.preview].filter { !$0.isEmpty }.joined(separator: "\n")
+            // Wie Android (Kai, 16.12.2026): „Löschen“ und „Antworten“ direkt in der Mitteilung.
+            content.categoryIdentifier = MailActions.category
+            content.userInfo = ["id": NSNumber(value: first.id), "sender": first.sender]
         } else {
             content.title = "\(mails.count) neue Mails"
             content.body = mails.prefix(6).map { "\($0.sender): \($0.subject)" }.joined(separator: "\n")
@@ -507,6 +510,7 @@ enum Notifier {
     @MainActor
     private static func post(_ content: UNMutableNotificationContent) {
         let center = UNUserNotificationCenter.current()
+        MailActions.install()
         let send = { center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) }
         if asked { send(); return }
         asked = true
@@ -534,6 +538,54 @@ enum Notifier {
         asked = true
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             if granted { send() }
+        }
+    }
+}
+
+/// Knöpfe in der Mitteilung einer neuen Mail (wie Android 17dcce3): Löschen, und Antworten mit Textfeld.
+/// Die Antwort geht wie jede andere über den Postausgang (mit Rückgängig-Zeit, falls eingestellt).
+final class MailActions: NSObject, UNUserNotificationCenterDelegate {
+    static let category = "mail42-mail"
+    private static let shared = MailActions()
+    private static var installed = false
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let center = UNUserNotificationCenter.current()
+        let delete = UNNotificationAction(identifier: "delete", title: "Löschen", options: [.destructive])
+        let reply = UNTextInputNotificationAction(identifier: "reply", title: "Antworten", options: [],
+                                                  textInputButtonTitle: "Senden", textInputPlaceholder: "Antwort")
+        center.setNotificationCategories([UNNotificationCategory(identifier: category, actions: [reply, delete],
+                                                                 intentIdentifiers: [], options: [])])
+        center.delegate = shared
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let id = (info["id"] as? NSNumber)?.int64Value ?? 0
+        let action = response.actionIdentifier
+        let text = (response as? UNTextInputNotificationResponse)?.userText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        Task { @MainActor in
+            defer { completionHandler() }
+            guard id != 0 else { return }
+            let app = AppModel.shared
+            switch action {
+            case "delete":
+                do {
+                    let outcome = try await AppCore.run { try $0.deleteMessages(messageIds: [id]) }
+                    app.showMoved(outcome)
+                    await app.mail.refresh()
+                } catch {
+                    Log.write("Löschen aus Mitteilung: \(error.text)")
+                }
+            case "reply":
+                guard !text.isEmpty else { return }
+                await app.quickReply(messageId: id, text: text)
+            default:
+                break
+            }
         }
     }
 }

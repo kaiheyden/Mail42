@@ -457,6 +457,12 @@ struct SettingsView: View {
                     RulesSection()
                 }
 
+                // Kai, 13.12./28.12.2026 (alle Plattformen): Anhänge automatisch ablegen.
+                section("Anhänge ablegen", p) {
+                    FilingSection()
+                }
+                .id("filing")
+
                 if pro {
                 section("Gemeinsame Postfächer", p) {
                     field("Dein Name im Team", p) {
@@ -544,6 +550,11 @@ struct SettingsView: View {
             showUpdateSetup(AppCore.engine.updateSetup())
             if LaunchOptions.current.view == "updates" || LaunchOptions.current.view == "settings-pro" { pro = true }
             if LaunchOptions.current.view == "settings-pro" { openSection = "Darstellung" }
+            if let wanted = app.settingsSectionWanted {
+                app.settingsSectionWanted = nil
+                openSection = wanted
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("filing", anchor: .top) }
+            }
             if LaunchOptions.current.view == "updates" {
                 openSection = "Updates"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("updates", anchor: .top) }
@@ -760,6 +771,7 @@ struct SettingsView: View {
         "Stimme von Deep Thought": ("waveform", "Vorlesen und Gespräch"),
         "Konten": ("person.crop.circle", "Konten, Logos, Server"),
         "Kalender": ("calendar", "Google, iCloud, eigener Server, Abos per Link"),
+        "Anhänge ablegen": ("tray.and.arrow.down", "Automatisch in Google Drive, einen Ordner oder die eigene Cloud"),
         "Gemeinsame Postfächer": ("person.2", "Dein Name im Team"),
         "Anmeldung über Microsoft und Google": ("key", "Für Konten mit moderner Anmeldung"),
         "Updates": ("arrow.down.circle", "Neue Versionen vom Firmenserver"),

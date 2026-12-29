@@ -197,6 +197,8 @@ struct ReaderView: View {
                         .padding(.bottom, 4)
                     }
                     .padding(.horizontal, 48).padding(.bottom, 12)
+                    FiledLine(messageId: d.id, palette: p)
+                        .padding(.horizontal, 48).padding(.top, -6).padding(.bottom, 8)
                     // Bilder gleich als Vorschau; ein Klick öffnet sie groß.
                     if !model.pictures.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {

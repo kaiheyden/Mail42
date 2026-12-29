@@ -681,6 +681,24 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Antwort direkt aus der Mitteilung (wie Android): kurzer Text, Zitat und Empfänger macht der Kern.
+    func quickReply(messageId: Int64, text: String) async {
+        do {
+            let draft = try await AppCore.run { try $0.replyDraftWith(messageId: messageId, text: text) }
+            let wait = try await AppCore.run { $0.undoSendSeconds() }
+            if wait > 0 {
+                let entry = try await AppCore.run { try $0.sendWithUndo(draft: draft) }
+                await afterQueued(entry)
+            } else {
+                let outcome = try await AppCore.run { try $0.send(draft: draft) }
+                await afterSent(outcome)
+            }
+        } catch {
+            Log.write("Antworten aus Mitteilung: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
     /// Moduswahl auf dem Startbild (Kai, 14.12.2026): still, ohne Meldung.
     func setPlayful(_ on: Bool) {
         guard playful != on else { return }
@@ -908,6 +926,86 @@ final class AppModel: ObservableObject {
         clearSearch()
         currentKey = "settings"
         withAnimation(Motion.page) { page = .settings }
+    }
+
+    /// Einstellungen mit einem bestimmten Bereich aufgeklappt öffnen (z. B. „Anhänge ablegen“ aus der Liste).
+    @Published var settingsSectionWanted: String?
+
+    func openSettings(section: String) {
+        settingsSectionWanted = section
+        openSettings()
+    }
+
+    // ---------- Anhänge ablegen (Kai, 13.12.2026; Mac 29.12.2026 wie Android) ----------
+
+    /// Die eine leise Zeile über der Liste, leer wenn nichts zu tun ist.
+    @Published var filingHint = ""
+    /// Zählt hoch, wenn etwas abgelegt wurde (Ablage-Bereich und Lesefenster laden dann neu).
+    @Published var filingVersion = 0
+    /// Die Anmeldung bei Google Drive läuft im Browser.
+    @Published var driveWaiting = false
+    private var filingRunning = false
+
+    /// Im Hintergrund neue Anhänge einordnen und hochladen bzw. in den Ordner schreiben. Ist die Ablage aus,
+    /// kostet das nichts. Läuft nach jedem Abgleich.
+    func runFiling() {
+        guard !filingRunning else { return }
+        filingRunning = true
+        Task {
+            var filed = 0
+            for _ in 0..<40 {
+                guard let st = try? await AppCore.run({ $0.filingStep(limit: 5) }) else { break }
+                filed += Int(st.filed)
+                if !st.more { break }
+            }
+            let hint = (try? await AppCore.run { $0.filingHint() }) ?? ""
+            if hint != filingHint { withAnimation(Motion.soft) { filingHint = hint } }
+            if filed > 0 { filingVersion += 1 }
+            filingRunning = false
+        }
+    }
+
+    func filingChanged() {
+        filingVersion += 1
+        Task {
+            let hint = (try? await AppCore.run { $0.filingHint() }) ?? ""
+            if hint != filingHint { withAnimation(Motion.soft) { filingHint = hint } }
+        }
+        runFiling()
+    }
+
+    /// Google Drive verbinden: Anmeldung im Browser, danach legt Mail42 seinen Ordner „Mail42“ an.
+    func connectDrive() {
+        guard !driveWaiting else { return }
+        Task {
+            let url: String
+            do { url = try await AppCore.run { try $0.filingDriveBegin() } } catch {
+                showMessage(error.text.isEmpty ? "Drive-Anmeldung ging nicht" : error.text)
+                return
+            }
+            guard let link = URL(string: url), NSWorkspace.shared.open(link) else {
+                AppCore.engine.filingDriveCancel()
+                showMessage("Der Browser ließ sich nicht öffnen.")
+                return
+            }
+            driveWaiting = true
+            do {
+                let s = try await AppCore.run { try $0.filingDriveFinish() }
+                driveWaiting = false
+                NSApp.activate(ignoringOtherApps: true)
+                showToast(s.driveEmail.isEmpty ? "Google Drive verbunden" : "Google Drive verbunden (\(s.driveEmail))")
+                filingChanged()
+            } catch {
+                let wasWaiting = driveWaiting
+                driveWaiting = false
+                if wasWaiting { showMessage(error.text.isEmpty ? "Drive-Anmeldung fehlgeschlagen" : error.text) }
+            }
+        }
+    }
+
+    func cancelDrive() {
+        driveWaiting = false
+        AppCore.engine.filingDriveCancel()
     }
 
     func showWelcome() {
@@ -1236,6 +1334,7 @@ final class AppModel: ObservableObject {
             await notifySuggestion()
             refreshCleanup()
             buildSearchIndex()
+            runFiling()
         }
         if !restSyncing {
             restSyncing = true

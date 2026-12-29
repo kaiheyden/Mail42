@@ -57,7 +57,7 @@ class SurfTest {
             start()
         }
         root = server.url("/").toString().trimEnd('/') // hier und nicht im Hauptthread, weil es den Namen im Netz nachschlägt
-        inst.runOnMainSync { b.tabs.toList().forEach(b::close); b.asks.clear(); b.clear(0, true, false); b.settings.adblock.value = true; b.settings.adblockOff.value = emptySet(); b.passwords.list().forEach { b.passwords.remove(it.id) } }
+        inst.runOnMainSync { b.menu = false; b.site = false; b.editing = false; b.screen = Screen.WEB; b.tabs.toList().forEach(b::close); b.asks.clear(); b.clear(0, true, false); b.settings.adblock.value = true; b.settings.adblockOff.value = emptySet(); b.passwords.list().forEach { b.passwords.remove(it.id) } }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("Filter") { b.filter != null }
     }
@@ -127,25 +127,22 @@ class SurfTest {
         open("/zwei", "Seite zwei"); assertTrue(js("document.cookie").contains("x=1")); val first = ui { b.active!! }
         ui { b.enter(Raum.KLUG) }; assertEquals(Raum.KLUG, ui { b.active!!.space }); shot("klug-start")
         open("/eins", "Seite eins"); assertEquals("Anmeldungen bleiben getrennt", "\"\"", js("document.cookie")); val second = ui { b.active!! }
-        tap("n"); waitFor("neues Fenster") { b.active !== second && b.active!!.title == "Seite zwei" }; assertEquals(Raum.KLUG, ui { b.active!!.space })
+        tap("n"); waitFor("neues Fenster") { b.active !== second && b.active!!.title == "Seite zwei" }; assertEquals(Raum.KLUG, ui { b.active!!.space }); assertFalse("Auch neue Fenster dürfen sich nicht als eingebettet verraten", "; wv" in js("navigator.userAgent"))
         ui { b.shoot(); b.screen = Screen.TABS }; shot("klug-tabs")
         ui { b.save() }; waitFor("gemerkt") { b.store.tabs().count { it.space == Raum.KLUG } == 2 && b.store.tabs().any { it.space == Raum.PRIVAT } }
         ui { b.enter(Raum.PRIVAT) }; assertTrue(ui { b.active === first })
         ui { b.enter(Raum.KLUG); b.tabs.filter { it.space == Raum.KLUG }.forEach(b::close) }; assertEquals("Der Bereich bleibt offen", Raum.KLUG, ui { b.active!!.space })
         ui { val leer = b.active!!; b.enter(Raum.PRIVAT); b.close(leer) }; assertEquals(Raum.PRIVAT, ui { b.active!!.space })
     }
-    private fun node(text: String, clickable: Boolean = false): android.view.accessibility.AccessibilityNodeInfo? {
-        fun find(n: android.view.accessibility.AccessibilityNodeInfo?, up: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
-            n ?: return null; val hit = if (n.isClickable) n else up
-            if ((n.text?.toString() == text || n.contentDescription?.toString() == text) && n.isVisibleToUser) { val r = android.graphics.Rect(); n.getBoundsInScreen(r); if (r.height() > 10 && r.width() > 10) return if (clickable) hit else n }
-            for (i in 0 until n.childCount) find(n.getChild(i), hit)?.let { return it }
-            return null
-        }
-        return find(inst.uiAutomation.rootInActiveWindow, null)
+    private val device by lazy { androidx.test.uiautomator.UiDevice.getInstance(inst) }
+    private fun node(text: String) = (device.findObjects(androidx.test.uiautomator.By.text(text)) + device.findObjects(androidx.test.uiautomator.By.desc(text))).lastOrNull { runCatching { it.visibleBounds.let { r -> r.height() > 10 && r.width() > 10 } }.getOrDefault(false) }
+    private fun find(text: String): androidx.test.uiautomator.UiObject2 {
+        val end = System.currentTimeMillis() + 10_000; while (System.currentTimeMillis() < end) { node(text)?.let { return it }; Thread.sleep(150) }
+        shot("fehlt"); throw AssertionError("Nicht zu sehen: $text\n" + java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString().let { x -> Regex("(text|content-desc)=\"([^\"]+)\"").findAll(x).joinToString(" | ") { it.groupValues[2] } })
     }
-    private fun see(text: String) = waitFor("sichtbar: $text", 10) { node(text) != null }
-    private fun press(text: String) { waitFor("Knopf: $text", 10) { node(text, true) != null }; assertTrue(text, node(text, true)!!.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)); Thread.sleep(300) }
-    private fun back(gone: String) { inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); waitFor("zu: $gone", 10) { node(gone) == null } }
+    private fun see(text: String) { find(text) }
+    private fun press(text: String) { find(text).click(); Thread.sleep(400) }
+    private fun back(gone: String) { device.pressBack(); waitFor("zu: $gone", 10) { node(gone) == null } }
     /** Bedient die Seiten von Hand: Jeder Dialog muss wirklich zu sehen sein. */
     @Test fun dialogeSindSichtbar() {
         open("/eins", "Seite eins"); ui { b.passwords.list().forEach { b.passwords.remove(it.id) }; b.version++; b.menu = true }; press("Passwörter"); see("Noch keine Passwörter")

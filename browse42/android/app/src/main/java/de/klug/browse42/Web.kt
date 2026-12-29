@@ -217,7 +217,10 @@ object Web {
             if (!gesture) { b.say("Fenster blockiert"); return false }
             val t = Tab(tab.isPrivate, tab, tab.space); val w = create(b, t) ?: return false
             b.tabs.add(b.tabs.indexOf(tab) + 1, t); t.url = "about:blank"; b.shoot(); b.select(t)
-            (result.obj as WebView.WebViewTransport).webView = w; result.sendToTarget(); return true
+            (result.obj as WebView.WebViewTransport).webView = w; result.sendToTarget()
+            // Ein neues Fenster übernimmt die Kennung sonst nicht und verrät sich als eingebettet. Gleicher Text allein ändert nichts, darum erst leeren.
+            w.post { if (t.web === w) { w.settings.userAgentString = null; applyAgent(w, t.desktop) } }
+            return true
         }
         override fun onCloseWindow(window: WebView) { if (tab.opener != null) b.close(tab) }
         override fun onShowCustomView(view: View, callback: CustomViewCallback) { b.fullscreen = view to callback }

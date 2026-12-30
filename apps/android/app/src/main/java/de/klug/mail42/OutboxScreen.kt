@@ -31,21 +31,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.klug.mail42.core.OutboxEntry
 
+/** Geplant = „Später senden“, ohne Fehler. Alles andere (Bedenkzeit, gescheitert) ist Postausgang. */
+fun isPlanned(e: OutboxEntry): Boolean = !e.undo && e.error.isEmpty()
+
 /**
  * Postausgang: alles, was noch NICHT verschickt ist. Geplante Mails und solche, bei denen das Senden
  * gescheitert ist (mit dem Grund). Jede lässt sich sofort noch einmal senden, bearbeiten oder löschen.
  */
 @Composable
-fun OutboxScreen(model: AppModel) {
+fun OutboxScreen(model: AppModel, planned: Boolean = false) {
     val p = P
     var entries by remember { mutableStateOf<List<OutboxEntry>?>(null) }
     LaunchedEffect(model.outboxVersion) {
-        entries = Core.call { it.outbox() }.getOrDefault(emptyList())
+        entries = Core.call { it.outbox() }.getOrDefault(emptyList()).filter { isPlanned(it) == planned }
     }
     Column(Modifier.fillMaxSize().background(p.background)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = p.text) }
-            T("Postausgang", size = 18f, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+            T(if (planned) "Geplant" else "Postausgang", size = 18f, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
@@ -54,9 +57,10 @@ fun OutboxScreen(model: AppModel) {
             val list = entries
             when {
                 list == null -> {}
+                list.isEmpty() && planned -> T("Keine geplanten Mails. Mit „···“ › „Später senden“ beim Schreiben landet eine Mail hier.", size = 14f, color = p.text2, modifier = Modifier.padding(top = 8.dp))
                 list.isEmpty() -> T("Der Postausgang ist leer. Alles, was du gesendet hast, ist verschickt und liegt in „Gesendet“.", size = 14f, color = p.text2, modifier = Modifier.padding(top = 8.dp))
                 else -> {
-                    T("Diese Mails sind noch nicht verschickt.", size = 14f, color = p.text2)
+                    T(if (planned) "Diese Mails gehen zur geplanten Zeit raus." else "Diese Mails sind noch nicht verschickt.", size = 14f, color = p.text2)
                     for (e in list) {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.surface).padding(14.dp)) {
                             T("An " + e.to.ifEmpty { "(kein Empfänger)" }, size = 15.5f, weight = FontWeight.SemiBold, maxLines = 2)

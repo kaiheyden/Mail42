@@ -292,6 +292,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
                     is Screen.Cleanup -> CleanupScreen(model, current.from, current.to)
                 is Screen.Outbox -> OutboxScreen(model)
+                is Screen.Planned -> OutboxScreen(model, planned = true)
                 Screen.Contacts -> ContactsScreen(model)
                 is Screen.Rules -> RulesScreen(model, current.fromMessage)
                 Screen.Filing -> FilingScreen(model)

@@ -212,7 +212,7 @@ fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
                         "home" -> scope.launch { drawer.close(); model.goHome() }
                         "settings" -> scope.launch { drawer.close(); model.go(Screen.Settings) }
                         "calendar" -> scope.launch { drawer.close(); model.go(Screen.Calendar) }
-                        "outbox", "contacts", "attachments" -> scope.launch { drawer.close(); model.openMailbox(key) }
+                        "outbox", "planned", "contacts", "attachments" -> scope.launch { drawer.close(); model.openMailbox(key) }
                         else -> { scope.launch { drawer.close() }; model.openMailbox(key) }
                     }
                 }
@@ -1582,9 +1582,16 @@ fun Sidebar(model: AppModel, open: Boolean = true, fixed: Boolean = false, onPic
                     onLongClick = { toggleFavorite(item.key) }) { onPick(item.key) }
             }
             // Kai 07.12.2026: der Postausgang steht immer hier bei den Ordnern, mit Anzahl, wenn etwas wartet.
+            // Kai 30.12.2026: geplante Mails („Später senden“) haben einen eigenen Bereich „Geplant“.
             var waiting by remember { mutableStateOf(0) }
-            LaunchedEffect(open, model.outboxVersion) { waiting = Core.call { it.outbox().size }.getOrDefault(0) }
+            var planned by remember { mutableStateOf(0) }
+            LaunchedEffect(open, model.outboxVersion) {
+                val all = Core.call { it.outbox() }.getOrDefault(emptyList())
+                planned = all.count { isPlanned(it) }
+                waiting = all.size - planned
+            }
             PlaceRow("Postausgang", waiting.toUInt(), accent = true) { onPick("outbox") }
+            if (planned > 0) PlaceRow("Geplant", planned.toUInt()) { onPick("planned") }
             // Kai 12.12.2026: „Konten“ lässt sich einklappen (gemerkt); eingeklappt bleibt nur die Überschrift mit der Summe.
             val closed = model.accountsClosed
             if (accounts.isNotEmpty()) {

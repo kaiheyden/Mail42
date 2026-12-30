@@ -38,6 +38,8 @@ sealed interface Screen {
     data object Settings : Screen
     /** Postausgang: was noch nicht verschickt ist (geplant oder beim Senden gescheitert). */
     data object Outbox : Screen
+    /** „Geplant“: Mails mit „Später senden“, eigener Bereich (Kai 30.12.2026). */
+    data object Planned : Screen
     data object AddAccount : Screen
     /** Kai 14.12.2026: Konto bearbeiten (Name in Mail42, Absendername, Server). */
     data class EditAccount(val id: Long) : Screen
@@ -893,6 +895,7 @@ class AppModel : ViewModel() {
     fun openMailbox(key: String, remember: Boolean = true) {
         // „Postausgang“ ist kein Ordner mit Mails, sondern die Liste der wartenden Sendungen.
         if (key == "outbox") { go(Screen.Outbox); return }
+        if (key == "planned") { go(Screen.Planned); return }
         if (key == "contacts") { go(Screen.Contacts); return }
         if (key == "attachments") { go(Screen.Attachments); return }
         if (screen is Screen.Mail) {

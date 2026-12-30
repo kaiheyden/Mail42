@@ -1273,6 +1273,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1578,6 +1580,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_download_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_mail42_core_fn_method_mailengine_drop_saved_draft(IntPtr @ptr,long @id,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2873,6 +2879,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_drop_saved_draft(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_due_reminders(
     );
 
@@ -4096,6 +4106,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_download_update();
             if (checksum != 9959) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_download_update` checksum `9959`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_drop_saved_draft();
+            if (checksum != 59462) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_drop_saved_draft` checksum `59462`, library returned `{checksum}`");
             }
         }
         {
@@ -5884,6 +5900,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     string DownloadUpdate(string @currentVersion);
+    /// <summary>
+    /// Gespeicherten Entwurf aus „Entwürfe“ nehmen (Server und hier). Falsch, wenn der Server gerade
+    /// nicht erreichbar ist: dann verschwindet er wie bisher beim Senden.
+    /// </summary>
+    bool DropSavedDraft(long @id);
     /// <summary>
     /// Erinnerungen an Termine, die jetzt fällig sind. Die Oberfläche fragt das etwa jede halbe Minute ab,
     /// zeigt sie und meldet jede mit `reminder_done` als gesehen.
@@ -7774,6 +7795,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_download_update(thisPtr, FfiConverterString.INSTANCE.Lower(@currentVersion), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Gespeicherten Entwurf aus „Entwürfe“ nehmen (Server und hier). Falsch, wenn der Server gerade
+    /// nicht erreichbar ist: dann verschwindet er wie bisher beim Senden.
+    /// </summary>
+    public bool DropSavedDraft(long @id) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_drop_saved_draft(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), ref _status)
 )));
     }
     

@@ -1071,9 +1071,40 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Kai 30.12.2026 (wie Android): „Geplant“ (Später senden) ist ein eigener Eintrag, „Postausgang“ nur noch, was beim
+    /// Senden gescheitert ist. Der Kern liefert beides als einen Eintrag „outbox“.
+    /// </summary>
+    private static async Task SplitOutboxAsync(List<SidebarSection> sections)
+    {
+        foreach (var section in sections)
+        {
+            var at = section.items.FindIndex(i => i.key == "outbox");
+            if (at < 0) continue;
+            var item = section.items[at];
+            section.items.RemoveAt(at);
+            List<OutboxEntry> all;
+            try
+            {
+                all = (await AppCore.Run(e => e.Outbox())).Where(o => !o.undo).ToList();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Postausgang zählen: " + ex.Message);
+                return;
+            }
+            var planned = (uint)all.Count(OutboxView.IsPlanned);
+            var failed = (uint)all.Count - planned;
+            if (planned > 0) section.items.Insert(at, item with { key = "planned", title = "Geplant", unread = planned });
+            if (failed > 0) section.items.Insert(at, item with { key = "outbox", title = "Postausgang", unread = failed });
+            return;
+        }
+    }
+
     public async Task RefreshSidebarAsync()
     {
         var sections = await AppCore.Run(e => e.Sidebar());
+        await SplitOutboxAsync(sections);
         _sections = sections;
         try
         {
@@ -1701,10 +1732,10 @@ public sealed partial class MainWindow : Window
         }
         HideHome();
         UpdateRemindersVisible();
-        if (key == "outbox")
+        if (key is "outbox" or "planned")
         {
-            // Geplante Mails: eine eigene Seite, keine Mailliste.
-            Nav.Content = new OutboxView();
+            // Geplante und wartende Mails: eine eigene Seite, keine Mailliste.
+            Nav.Content = new OutboxView(planned: key == "planned");
             ApplyRootTheme();
             Ui.FadeIn(Nav.Content as UIElement);
             return;
@@ -1795,7 +1826,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (!_syncTimer.IsRunning) _syncTimer.Start();
-        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" or "attachments" or "outbox" or "calendar" or "contacts" ? "home" : _currentKey));
+        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" or "attachments" or "outbox" or "planned" or "calendar" or "contacts" ? "home" : _currentKey));
     }
 
     public async void AddAccount_Click(object sender, RoutedEventArgs e) => await AddAccountAsync();
@@ -1846,7 +1877,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Ein Ordner mit Mailliste (nicht Startseite, Einstellungen, Kalender …, nicht die Suchtreffer).</summary>
     private static bool IsMailPlace(string key) =>
-        key is not ("welcome" or "home" or "settings" or "attachments" or "outbox" or "calendar" or "contacts" or "everything");
+        key is not ("welcome" or "home" or "settings" or "attachments" or "outbox" or "planned" or "calendar" or "contacts" or "everything");
 
     /// <summary>Was das Suchfeld oben durchsucht: mit „Hier“ nur den offenen Ordner, sonst alle Konten.</summary>
     public void UpdateSearchPlaceholder()
@@ -1923,7 +1954,7 @@ public sealed partial class MainWindow : Window
         }
         if (_currentKey != "everything")
         {
-            _keyBeforeSearch = _currentKey is "settings" or "attachments" or "outbox" or "calendar" or "contacts" ? "all-inboxes" : _currentKey;
+            _keyBeforeSearch = _currentKey is "settings" or "attachments" or "outbox" or "planned" or "calendar" or "contacts" ? "all-inboxes" : _currentKey;
         }
         _suppressSelection = true;
         Nav.SelectedItem = null;
@@ -2739,6 +2770,8 @@ public sealed partial class MainWindow : Window
             {
                 ShowToast($"Geplant: {entry.dueLabel}. Zu finden links unter „Geplant“.", 5000);
                 await RefreshSidebarAsync();
+                // Der Kern nimmt den gespeicherten Entwurf aus „Entwürfe“ (Kai 30.12.2026): Liste neu laden.
+                if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             }
             _outboxTimer.Start();
         }
@@ -2794,7 +2827,7 @@ public sealed partial class MainWindow : Window
             else if (Nav.Content is OutboxView outbox) outbox.Reload();
             else if (Home is { } home) await home.LoadAsync();
             await RefreshSidebarAsync();
-            if (_currentKey == "outbox" && report.waiting == 0) Navigate("all-inboxes");
+            if (_currentKey is "outbox" or "planned" && !_navItems.ContainsKey(_currentKey)) Navigate("all-inboxes");
         }
         catch (Exception ex)
         {

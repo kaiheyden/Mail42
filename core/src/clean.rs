@@ -19,7 +19,20 @@ pub(crate) struct CleanMail {
 
 /// Zerlegt den Text einer Mail. `None`, wenn kein Verlauf drin ist (dann bleibt die Mail, wie sie ist).
 pub(crate) fn split(text: &str) -> Option<CleanMail> {
-    let text = tidy(text);
+    split_text(&tidy(text))
+}
+
+/// Wie `split`, aber Web-Links („Preisliste 2027 <https://…>“) bleiben als Marke erhalten und
+/// werden in `to_html` wieder anklickbar (Kai 30.12.2026: Download-Links fehlten).
+pub(crate) fn split_keeping_links(text: &str) -> Option<CleanMail> {
+    split_text(&tidy_with(text, true))
+}
+
+const LINK_OPEN: char = '\u{E000}';
+const LINK_CLOSE: char = '\u{E001}';
+
+fn split_text(text: &str) -> Option<CleanMail> {
+    let text = text.to_string();
     let lines: Vec<String> = text
         .replace("\r\n", "\n")
         .split('\n')
@@ -325,6 +338,10 @@ pub(crate) fn is_forward(subject: &str, text: &str) -> bool {
 /// Linkreste aus Textmails weg: „<tel:0049…>“, „<mailto:a@b>“, „<https://…>“ stehen meist
 /// neben dem sichtbaren Text und stören nur.
 pub(crate) fn tidy(text: &str) -> String {
+    tidy_with(text, false)
+}
+
+fn tidy_with(text: &str, keep_web: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(lt) = rest.find('<') {
@@ -336,6 +353,11 @@ pub(crate) fn tidy(text: &str) -> String {
             .any(|p| lower.starts_with(p));
         match (link, after.find('>')) {
             (true, Some(gt)) if !after[..gt].contains(char::is_whitespace) => {
+                if keep_web && lower.starts_with("http") {
+                    out.push(LINK_OPEN);
+                    out.push_str(&after[..gt]);
+                    out.push(LINK_CLOSE);
+                }
                 rest = &after[gt + 1..];
                 // Ein Leerzeichen davor reicht, nicht zwei.
                 if out.ends_with(' ') && rest.starts_with(' ') {
@@ -355,10 +377,12 @@ pub(crate) fn tidy(text: &str) -> String {
 /// Das HTML für den Lesebereich (wird wie eine Textmail in die Seite gesetzt). Bei einer
 /// Weiterleitung steht die weitergeleitete Mail offen als ruhige Karte unter der Notiz.
 pub(crate) fn to_html(c: &CleanMail, forward: bool, linkify: impl Fn(&str) -> String) -> String {
-    let text = |s: &str| linkify(&html_escape::encode_text(s));
+    let text = |s: &str| with_links(s, &linkify);
     let mut out = format!("<div class=\"m42-text\">{}</div>", text(&c.body));
     let mut earlier: &[Earlier] = &c.earlier;
-    if forward {
+    // Bei einer Weiterleitung ist der weitergeleitete Inhalt das Wichtige: alles offen zeigen,
+    // auch wenn jemand eine Weiterleitung weitergeleitet hat (Kai 30.12.2026).
+    while forward {
         if let Some(e) = earlier.first() {
             out.push_str("<div class=\"m42-fwd\"><div class=\"m42-msg-h\">Weitergeleitet");
             if !e.who.is_empty() {
@@ -372,10 +396,12 @@ pub(crate) fn to_html(c: &CleanMail, forward: bool, linkify: impl Fn(&str) -> St
                 text(&e.body)
             ));
             earlier = &earlier[1..];
+        } else {
+            break;
         }
-        if earlier.is_empty() && c.signature.is_empty() {
-            return out;
-        }
+    }
+    if earlier.is_empty() && c.signature.is_empty() {
+        return out;
     }
     let n = earlier.len();
     let mut label = vec![];
@@ -417,9 +443,53 @@ pub(crate) fn to_html(c: &CleanMail, forward: bool, linkify: impl Fn(&str) -> St
     out
 }
 
+/// Text mit Link-Marken als HTML: der Text vor dem Link (gleiche oder vorige Zeile, ohne Aufzählungszeichen)
+/// wird zum Link; steht davor nichts Passendes, kommt ein kleines „Link öffnen“.
+fn with_links(s: &str, linkify: &impl Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(a) = rest.find(LINK_OPEN) {
+        let Some(b) = rest[a..].find(LINK_CLOSE).map(|b| a + b) else { break };
+        let before = &rest[..a];
+        let url = &rest[a + LINK_OPEN.len_utf8()..b];
+        let href = html_escape::encode_double_quoted_attribute(url);
+        // Letzte nicht leere Zeile vor dem Link.
+        let trimmed = before.trim_end();
+        let line_start = trimmed.rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let line = &trimmed[line_start..];
+        let lead = line.len() - line.trim_start_matches([' ', '\t', '*', '-', '•']).len();
+        let label = &line[lead..];
+        if !label.trim().is_empty() && !label.contains("://") && label.chars().count() <= 120 {
+            out.push_str(&linkify(&html_escape::encode_text(&trimmed[..line_start + lead])));
+            out.push_str(&format!("<a href=\"{href}\">{}</a>", html_escape::encode_text(label)));
+            out.push_str(&html_escape::encode_text(&before[trimmed.len()..]));
+        } else {
+            out.push_str(&linkify(&html_escape::encode_text(before)));
+            out.push_str(&format!(" <a href=\"{href}\">Link öffnen</a>"));
+        }
+        rest = &rest[b + LINK_CLOSE.len_utf8()..];
+    }
+    out.push_str(&linkify(&html_escape::encode_text(rest)));
+    out.replace([LINK_OPEN, LINK_CLOSE], "")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forwarded_forward_keeps_content_and_download_links() {
+        let t = "Hi,\n\nhier die Preisliste.\n\nLG\nErika\n\n-------- Weitergeleitete Nachricht --------\nBetreff: \tWG: Preise 2027\nDatum: \tMo, 21 Dec 2026 08:09:22 +0100\nVon: \tErika <info@example.org>\nAn: \tErika <e@example.org>\n\n\n-------- Weitergeleitete Nachricht --------\nBetreff: \tPreise 2027\nDatum: \tFr, 18 Dec 2026 09:45:48 -0600\nVon: \tHersteller <h@example.com>\nAn: \tx@example.org\n\nSehr geehrte Damen und Herren,\n\n  * Brand: Preisliste Brand 2027\n    <https://dl.example.com/a?b=1&c=2>\n\nMehr unter Webseite <https://example.com/x>\n";
+        let c = split_keeping_links(t).unwrap();
+        let html = to_html(&c, true, |s| s.to_string());
+        assert!(html.contains("<a href=\"https://dl.example.com/a?b=1&amp;c=2\">Brand: Preisliste Brand 2027</a>"), "{html}");
+        assert!(html.contains("<a href=\"https://example.com/x\">Mehr unter Webseite</a>"), "{html}");
+        assert!(html.contains("Sehr geehrte Damen"), "{html}");
+        assert!(!html.contains("<details"), "{html}");
+        assert!(!html.contains('\u{E000}'));
+        // Ohne Links (Chat, Vorschau) bleibt alles wie bisher.
+        assert!(!split(t).unwrap().earlier.iter().any(|e| e.body.contains("https://dl.")));
+    }
 
     const KAI: &str = "Guten Tag Frau Koerfer,\n\nhiermit bestätige ich den Termin am Montag.\n\nMit freundlichen Grüßen\n\nKai Heyden\nVertrieb\nSicherheitstechnik Klug\nTelefon: 0123\n\nAm 12.11.2026 um 18:48 schrieb Kai Heyden <k@klug.example>:\n> Guten Tag Frau Koerfer,\n>\n> vielen Dank für Ihre Rückmeldung.\n>\n> Mit freundlichen Grüßen\n>\n> Kai Heyden\n> Sicherheitstechnik Klug\n> Web: www.example.de\n>\n> Susan Koerfer schrieb am 10.11.2026 um 14:29 Uhr:\n>> Guten Tag Herr Heyden,\n>>\n>> ja, machen Sie es so.\n>>\n>> Am 06.11.2026 um 18:38 schrieb k.heyden <k@klug.example>:\n>>> Hallo Frau Koerfer,\n>>> ich habe mit dem Techniker gesprochen.\n";
 

@@ -256,8 +256,9 @@
                     <StackPanel Spacing="6">
                         <TextBlock x:Name="HistoryLabel" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource M42TextSecondary}"
                                    TextWrapping="Wrap" />
+                        <!-- Kai 30.12.2026: Verlauf markieren und kopieren können. -->
                         <TextBlock x:Name="HistoryText" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" LineHeight="19"
-                                   TextWrapping="Wrap" />
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="HistoryText" />
                         <TextBlock FontSize="12" Foreground="{ThemeResource M42TextTertiary}"
                                    Text="Der bisherige Verlauf wird beim Senden vollständig angehängt, mit Bildern und Formatierung." TextWrapping="Wrap" />
                     </StackPanel>

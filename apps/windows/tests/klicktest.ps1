@@ -714,12 +714,12 @@ try {
         Save-Shot "spaeter-senden-menue.png"
         Click $option
         Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Später senden' ist das Schreibfenster noch offen" | Out-Null
-        Need (Wait-For { Find-One (ById "Nav_outbox") $script:Main } 8) "In der Seitenleiste fehlt 'Geplant'" | Out-Null
-        Open-Nav "outbox"
+        Need (Wait-For { Find-One (ById "Nav_planned") $script:Main } 8) "In der Seitenleiste fehlt 'Geplant'" | Out-Null
+        Open-Nav "planned"
         $now = Need (Wait-For { Find-One (ById "OutboxNow0") $script:Main } 8) "Auf der Seite 'Geplant' fehlt die Mail"
         Save-Shot "geplant.png"
         Click $now
-        Need (Wait-For { if (-not (Find-One (ById "Nav_outbox") $script:Main)) { $true } } 12) "Nach 'Jetzt senden' steht die Mail noch unter 'Geplant'" | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "Nav_planned") $script:Main)) { $true } } 12) "Nach 'Jetzt senden' steht die Mail noch unter 'Geplant'" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -gt 0) { $true } } 8) "Nach dem Senden ist die Mailliste leer" | Out-Null
     }

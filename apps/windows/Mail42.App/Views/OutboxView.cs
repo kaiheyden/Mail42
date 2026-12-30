@@ -10,6 +10,7 @@ namespace Mail42.Views;
 
 /// <summary>
 /// Geplante Mails: was wann rausgeht. Jede Mail lässt sich sofort senden oder zum Ändern zurückholen.
+/// Kai 30.12.2026 (wie Android): „Geplant“ zeigt nur „Später senden“, „Postausgang“ das Gescheiterte.
 /// </summary>
 public sealed class OutboxView : UserControl
 {
@@ -24,8 +25,20 @@ public sealed class OutboxView : UserControl
     private readonly TextBlock _empty = new() { Text = "Nichts geplant", FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 60, 0, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel _rows = new() { Spacing = 2 };
 
-    public OutboxView()
+    /// <summary>Geplant = „Später senden“ ohne Fehler. Alles andere Wartende ist Postausgang.</summary>
+    public static bool IsPlanned(OutboxEntry e) => !e.undo && e.error.Length == 0;
+
+    private readonly bool _planned;
+
+    public OutboxView(bool planned = true)
     {
+        _planned = planned;
+        if (!planned)
+        {
+            _title.Text = "Postausgang";
+            _hint.Text = "Diese Mails sind noch nicht verschickt, weil das Senden gescheitert ist. Mail42 versucht es weiter.";
+            _empty.Text = "Der Postausgang ist leer. Alles, was du gesendet hast, ist verschickt und liegt in „Gesendet“.";
+        }
         _root.Padding = new Thickness(28, 22, 28, 0);
         _root.RowSpacing = 10;
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -56,7 +69,7 @@ public sealed class OutboxView : UserControl
             _title.Foreground = Ui.Brush(c.textPrimary);
             _hint.Foreground = Ui.Brush(c.textSecondary);
             _empty.Foreground = Ui.Brush(c.textSecondary);
-            var entries = (await AppCore.Run(en => en.Outbox())).Where(e => !e.undo).ToList();
+            var entries = (await AppCore.Run(en => en.Outbox())).Where(e => !e.undo && IsPlanned(e) == _planned).ToList();
             _rows.Children.Clear();
             for (var i = 0; i < entries.Count; i++)
             {

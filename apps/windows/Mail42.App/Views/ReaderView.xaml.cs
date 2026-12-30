@@ -173,7 +173,13 @@ public sealed partial class ReaderView : UserControl
             if (before(q) > 0) fold(q);
           }
           var sig = w.querySelector('.gmail_signature, .moz-signature, [data-smartmail="gmail_signature"]');
-          if (sig && !sig.closest('details') && sig.offsetHeight > 140 && before(sig) > 0) fold(sig);
+          // Nur die Signatur selbst einklappen, nicht alles danach: Bei Thunderbird steht eine Weiterleitung
+          // unter der Signatur (Kai 30.12.2026: Inhalt und Download-Links fehlten).
+          if (sig && !sig.closest('details') && sig.offsetHeight > 140 && before(sig) > 0) {
+            var d = document.createElement('details'); d.className = 'm42-more';
+            var s = document.createElement('summary'); s.textContent = '···'; d.appendChild(s);
+            sig.parentNode.insertBefore(d, sig); d.appendChild(sig);
+          }
         })();
         """;
 

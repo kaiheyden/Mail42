@@ -1699,6 +1699,11 @@ impl MailEngine {
             dark,
             images || sender_trusted,
         );
+        // Kai 30.12.2026: weitergeleitete HTML-Mails (Rundschreiben mit Download-Links) im Original
+        // zeigen; die aufgeräumte Textansicht verlor dort Links und den Inhalt der Weiterleitung.
+        let has_html = mime::parse(&raw)
+            .and_then(|m| m.html_part(0).map(|p| matches!(p.body, mail_parser::PartType::Html(_))))
+            .unwrap_or(false);
         let warnings = mime::parse(&raw)
             .map(|m| {
                 let html = m
@@ -1760,13 +1765,14 @@ impl MailEngine {
             cc: rendered.cc,
             date_long: format::long_date(row.date),
             html_document: rendered.html_document,
-            clean_document: mime::clean_document(
-                &rendered.plain_text,
-                crate::clean::is_forward(&row.subject, &rendered.plain_text),
-                &theme.colors,
-                &theme.typography,
-                dark,
-            ),
+            clean_document: {
+                let forward = crate::clean::is_forward(&row.subject, &rendered.plain_text);
+                if forward && has_html {
+                    String::new()
+                } else {
+                    mime::clean_document(&rendered.plain_text, forward, &theme.colors, &theme.typography, dark)
+                }
+            },
             plain_text: rendered.plain_text,
             attachments: rendered.attachments,
             remote_content_blocked: rendered.remote_blocked,
@@ -1871,7 +1877,33 @@ impl MailEngine {
                 "Der Zeitpunkt liegt in der Vergangenheit.".into(),
             ));
         }
-        crate::outbox::add(&s, draft, at, false)
+        drop(s);
+        // Kai 30.12.2026: eine geplante Mail liegt unter „Geplant“, nicht mehr in „Entwürfe“.
+        let mut draft = draft;
+        if draft.draft_id != 0 && self.drop_saved_draft(draft.draft_id) {
+            draft.draft_id = 0;
+        }
+        crate::outbox::add(&self.store(), draft, at, false)
+    }
+
+    /// Gespeicherten Entwurf aus „Entwürfe“ nehmen (Server und hier). Falsch, wenn der Server gerade
+    /// nicht erreichbar ist: dann verschwindet er wie bisher beim Senden.
+    fn drop_saved_draft(&self, id: i64) -> bool {
+        let found = {
+            let s = self.store();
+            match (s.message(id), s.folder_path_of(id)) {
+                (Ok(row), Ok(path)) => s.account(row.account_id).ok().map(|a| (row, path, a)),
+                _ => None,
+            }
+        };
+        let Some((row, path, account)) = found else { return true };
+        if account.kind == AccountKind::Imap && imap_sync::remove_draft(&self.store, &account, &path, row.uid).is_err() {
+            return false;
+        }
+        let s = self.store();
+        drafts::forget(&s, &s.message_id_header(row.id));
+        let _ = s.delete_messages(&[row.id]);
+        true
     }
 
     /// Vorschläge für „Später senden“, passend zur Uhrzeit.

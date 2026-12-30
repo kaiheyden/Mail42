@@ -657,7 +657,7 @@ pub(crate) fn clean_document(
     typo: &ThemeTypography,
     dark: bool,
 ) -> String {
-    match crate::clean::split(plain) {
+    match crate::clean::split_keeping_links(plain) {
         Some(c) => wrap_document(
             &crate::clean::to_html(&c, forward, linkify),
             colors,

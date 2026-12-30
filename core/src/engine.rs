@@ -1699,6 +1699,11 @@ impl MailEngine {
             dark,
             images || sender_trusted,
         );
+        // Kai 30.12.2026: weitergeleitete HTML-Mails (Rundschreiben mit Download-Links) im Original
+        // zeigen; die aufgeräumte Textansicht verlor dort Links und den Inhalt der Weiterleitung.
+        let has_html = mime::parse(&raw)
+            .and_then(|m| m.html_part(0).map(|p| matches!(p.body, mail_parser::PartType::Html(_))))
+            .unwrap_or(false);
         let warnings = mime::parse(&raw)
             .map(|m| {
                 let html = m
@@ -1760,13 +1765,14 @@ impl MailEngine {
             cc: rendered.cc,
             date_long: format::long_date(row.date),
             html_document: rendered.html_document,
-            clean_document: mime::clean_document(
-                &rendered.plain_text,
-                crate::clean::is_forward(&row.subject, &rendered.plain_text),
-                &theme.colors,
-                &theme.typography,
-                dark,
-            ),
+            clean_document: {
+                let forward = crate::clean::is_forward(&row.subject, &rendered.plain_text);
+                if forward && has_html {
+                    String::new()
+                } else {
+                    mime::clean_document(&rendered.plain_text, forward, &theme.colors, &theme.typography, dark)
+                }
+            },
             plain_text: rendered.plain_text,
             attachments: rendered.attachments,
             remote_content_blocked: rendered.remote_blocked,

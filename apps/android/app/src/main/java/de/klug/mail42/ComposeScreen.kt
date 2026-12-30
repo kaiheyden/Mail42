@@ -323,7 +323,10 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                     T(draft.historyLabel, size = 12.5f, color = p.text3)
                     Row(Modifier.padding(top = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                         Box(Modifier.width(2.dp).fillMaxHeight().background(p.separator))
-                        T(clean, size = 13.5f, color = p.text2, modifier = Modifier.padding(start = 10.dp), lineHeight = 19.sp)
+                        // Kai 30.12.2026: im Verlauf Text markieren und kopieren können.
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            T(clean, size = 13.5f, color = p.text2, modifier = Modifier.padding(start = 10.dp), lineHeight = 19.sp)
+                        }
                     }
                 }
             }

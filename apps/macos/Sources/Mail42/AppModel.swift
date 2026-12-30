@@ -1844,6 +1844,8 @@ final class AppModel: ObservableObject {
         } else {
             showToast("Geplant: \(entry.dueLabel). Zu finden links unter „Geplant“.", seconds: 5)
             await refreshSidebar()
+            // Kai 30.12.2026: der Kern nimmt den Entwurf gleich aus „Entwürfe“, also die Liste neu laden.
+            if page == .mail { await mail.refresh() }
         }
         outboxVersion += 1
         startOutbox()

@@ -14,10 +14,22 @@ struct OutboxView: View {
                 .font(Fonts.ui(13)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
             ZStack(alignment: .top) {
                 ScrollView(.vertical) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(entries, id: \.id) { entry in
+                    // Kai 30.12.2026 (wie Android): Geplant = „Später senden“ ohne Fehler; Gescheitertes steht
+                    // getrennt darunter als Postausgang.
+                    let planned = entries.filter { $0.error.isEmpty }
+                    let failed = entries.filter { !$0.error.isEmpty }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(planned, id: \.id) { entry in
                             OutboxRow(entry: entry, palette: p)
                             Rectangle().fill(p.separator).frame(height: 1).opacity(0.6)
+                        }
+                        if !failed.isEmpty {
+                            Text("POSTAUSGANG · NICHT VERSCHICKT").font(Fonts.ui(11, .semibold)).tracking(0.8)
+                                .foregroundColor(p.textTertiary).padding(.top, 18).padding(.bottom, 4)
+                            ForEach(failed, id: \.id) { entry in
+                                OutboxRow(entry: entry, palette: p)
+                                Rectangle().fill(p.separator).frame(height: 1).opacity(0.6)
+                            }
                         }
                     }
                 }

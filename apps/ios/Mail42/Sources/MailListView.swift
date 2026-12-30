@@ -986,8 +986,12 @@ private struct FolderDrawer: View {
                     placeRow(item.title, count: item.unread, selected: model.mailboxKey == item.key, p: p) { pick(item.key) }
                 }
                 // Postausgang immer sichtbar (Kai: muss bei den Ordnern stehen), Zahl = noch nicht verschickt.
-                placeRow("Postausgang", count: UInt32(model.outbox.count), accent: model.outbox.contains { !$0.error.isEmpty }, p: p) {
+                placeRow("Postausgang", count: UInt32(model.waitingMails.count), accent: model.outbox.contains { !$0.error.isEmpty }, p: p) {
                     close(); model.openOutbox()
+                }
+                // Kai 30.12.2026: geplante Mails („Später senden“) haben einen eigenen Bereich, nur wenn es welche gibt.
+                if !model.plannedMails.isEmpty {
+                    placeRow("Geplant", count: UInt32(model.plannedMails.count), p: p) { close(); model.openPlanned() }
                 }
                 if !accounts.isEmpty {
                     Button {

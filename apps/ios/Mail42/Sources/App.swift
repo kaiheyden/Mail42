@@ -146,6 +146,7 @@ struct RootView: View {
         case .calendar: CalendarView()
         case let .event(box): EventEditor(box: box)
         case .outbox: OutboxView()
+        case .planned: OutboxView(planned: true)
         case .attachments: AttachmentsView()
         case let .cleanup(from, to): CleanupView(from: from, to: to)
         case let .game(g): GameView(model: g)

@@ -16,6 +16,8 @@ enum Screen: Equatable {
     case calendar
     case event(EventBox)
     case outbox
+    /// „Geplant“: Mails mit „Später senden“, eigener Bereich (Kai 30.12.2026).
+    case planned
     case attachments
     case cleanup(Int64, Int64)
     case game(GameModel)
@@ -28,7 +30,7 @@ enum Screen: Equatable {
     static func == (a: Screen, b: Screen) -> Bool {
         switch (a, b) {
         case (.intro, .intro), (.welcome, .welcome), (.home, .home), (.mail, .mail), (.settings, .settings),
-             (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox),
+             (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox), (.planned, .planned),
              (.attachments, .attachments), (.contacts, .contacts), (.filing, .filing):
             return true
         case let (.reader(x), .reader(y)): return x == y
@@ -56,6 +58,7 @@ enum Screen: Equatable {
         case .calendar: return "calendar"
         case let .event(box): return "event-\(ObjectIdentifier(box).hashValue)"
         case .outbox: return "outbox"
+        case .planned: return "planned"
         case .attachments: return "attachments"
         case .cleanup: return "cleanup"
         case .game: return "game"
@@ -1573,6 +1576,8 @@ final class AppModel: ObservableObject {
                 closeCompose()
                 show("Wird später gesendet")
                 await loadOutbox()
+                // Der Kern nimmt den gespeicherten Entwurf sofort aus „Entwürfe“: Liste neu laden.
+                await refreshNow()
             } catch { show(error.text) }
         }
     }
@@ -1767,6 +1772,16 @@ final class AppModel: ObservableObject {
     func openOutbox() {
         Task { await loadOutbox() }
         go(.outbox)
+    }
+
+    /// Geplant = „Später senden“, ohne Fehler. Alles andere (Bedenkzeit, gescheitert) ist Postausgang.
+    static func isPlanned(_ e: OutboxEntry) -> Bool { !e.undo && e.error.isEmpty }
+    var plannedMails: [OutboxEntry] { outbox.filter { Self.isPlanned($0) } }
+    var waitingMails: [OutboxEntry] { outbox.filter { !Self.isPlanned($0) } }
+
+    func openPlanned() {
+        Task { await loadOutbox() }
+        go(.planned)
     }
 }
 

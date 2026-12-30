@@ -4,19 +4,24 @@ import SwiftUI
 struct OutboxView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.palette) private var p
+    /// true = Bereich „Geplant“ (Später senden), false = Postausgang (Bedenkzeit und Fehlgeschlagenes).
+    var planned = false
+
+    private var entries: [OutboxEntry] { planned ? app.plannedMails : app.waitingMails }
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenBar(title: "Postausgang", onBack: { app.back() })
+            ScreenBar(title: planned ? "Geplant" : "Postausgang", onBack: { app.back() })
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if app.outbox.isEmpty {
-                        T("Der Postausgang ist leer. Alles, was du gesendet hast, ist verschickt und liegt in „Gesendet“.", size: 14, color: p.text2)
+                    if entries.isEmpty {
+                        T(planned ? "Keine geplanten Mails. Mit „···“ › „Später senden“ beim Schreiben landet eine Mail hier."
+                                  : "Der Postausgang ist leer. Alles, was du gesendet hast, ist verschickt und liegt in „Gesendet“.", size: 14, color: p.text2)
                             .padding(.top, 8)
                     } else {
-                        T("Diese Mails sind noch nicht verschickt.", size: 14, color: p.text2)
+                        T(planned ? "Diese Mails gehen zur geplanten Zeit raus." : "Diese Mails sind noch nicht verschickt.", size: 14, color: p.text2)
                     }
-                    ForEach(app.outbox, id: \.id) { e in entry(e) }
+                    ForEach(entries, id: \.id) { e in entry(e) }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 40)
             }

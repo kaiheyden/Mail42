@@ -414,8 +414,8 @@ pub(crate) fn to_html(c: &CleanMail, forward: bool, linkify: impl Fn(&str) -> St
         label.push(format!("{n} frühere Nachrichten"));
     }
     out.push_str(&format!(
-        "<details class=\"m42-more m42-thread\"><summary>··· {}</summary>",
-        label.join(" und ")
+        "<details class=\"m42-more m42-thread\">{}",
+        crate::mime::fold_summary(&format!("{} anzeigen", label.join(" und ")))
     ));
     if !c.signature.is_empty() {
         out.push_str(&format!(

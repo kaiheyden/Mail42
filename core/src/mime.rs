@@ -621,7 +621,7 @@ fn text_to_html(text: &str) -> String {
                 out.push_str("</blockquote>");
                 in_quote = false;
             }
-            out.push_str("<details class=\"m42-more\"><summary>···</summary>");
+            out.push_str(&format!("<details class=\"m42-more\">{}", fold_summary("Früheren Verlauf anzeigen")));
         }
         let quoted = line.trim_start().starts_with('>');
         if quoted && !in_quote {
@@ -668,6 +668,14 @@ pub(crate) fn clean_document(
         ),
         None => String::new(),
     }
+}
+
+/// Aufklapp-Knopf mit Text statt „···“ (Kai 31.12.2026): zu „… anzeigen ⌄“, offen „Ausblenden ⌃“.
+pub(crate) fn fold_summary(label: &str) -> String {
+    format!(
+        "<summary><span class=\"m42-c\">{}<span class=\"m42-v\">▼</span></span><span class=\"m42-o\">Ausblenden<span class=\"m42-v\">▲</span></span></summary>",
+        html_escape::encode_text(label)
+    )
 }
 
 fn linkify(escaped: &str) -> String {
@@ -758,10 +766,12 @@ a{{color:{accent};}}
 blockquote{{margin:6px 0;padding-left:12px;border-left:3px solid {sep};color:{fg2};}}
 img{{max-width:100%;height:auto;}}
 details.m42-more{{margin-top:6px;}}
-details.m42-more>summary{{list-style:none;display:inline-block;padding:0 12px;border-radius:10px;background:{sep};color:{fg2};font-size:15px;line-height:20px;letter-spacing:2px;cursor:pointer;user-select:none;}}
+details.m42-more>summary{{list-style:none;display:inline-block;padding:7px 14px;border-radius:18px;border:1px solid {sep};color:{accent};font-size:15px;line-height:20px;font-weight:500;cursor:pointer;user-select:none;}}
+details.m42-more>summary .m42-v{{display:inline-block;margin-left:6px;font-size:12px;transform:translateY(-1px);}}
+details.m42-more[open]>summary .m42-c,details.m42-more:not([open])>summary .m42-o{{display:none;}}
 details.m42-more>summary::-webkit-details-marker{{display:none;}}
 details.m42-more[open]>summary{{margin-bottom:8px;}}
-details.m42-thread>summary{{letter-spacing:0;font-size:13px;padding:2px 12px;}}
+details.m42-thread>summary{{font-size:14px;}}
 .m42-sig{{color:{fg2};font-size:0.9em;margin-bottom:14px;}}
 .m42-msg{{border-top:1px solid {sep};padding:12px 0 4px 0;}}
 .m42-msg-h{{color:{fg2};font-size:0.86em;margin-bottom:6px;}}

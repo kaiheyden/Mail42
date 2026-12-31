@@ -10,11 +10,23 @@
 
     <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
         <StackPanel Width="420" Spacing="12">
-            <TextBlock Opacity="0.7" TextWrapping="Wrap"
-                       Text="IMAP-Konten, z. B. euer eigener Mailserver. Microsoft 365 und Exchange folgen in einer späteren Version." />
+            <TextBlock x:Name="IntroText" Opacity="0.7" TextWrapping="Wrap"
+                       Text="Für den eigenen Mailserver und alle Anbieter mit IMAP: Adresse und Passwort eingeben, den Rest schlägt Mail42 vor." />
             <TextBox x:Name="NameBox" Header="Name" PlaceholderText="z. B. Kai Muster" />
             <TextBox x:Name="EmailBox" Header="E-Mail-Adresse" InputScope="EmailSmtpAddress" LostFocus="Email_LostFocus"
                      PlaceholderText="name@firma.de" />
+
+            <!-- Anmeldung im Browser: nur sichtbar, wenn sie für den Anbieter eingerichtet ist. -->
+            <StackPanel x:Name="OAuthPanel" Spacing="8" Visibility="Collapsed">
+                <Button x:Name="OAuthMicrosoft" HorizontalAlignment="Stretch" Click="OAuth_Click" Content="Mit Microsoft anmelden" Tag="microsoft"
+                        Visibility="Collapsed" />
+                <Button x:Name="OAuthGoogle" HorizontalAlignment="Stretch" Click="OAuth_Click" Content="Mit Google anmelden" Tag="google"
+                        Visibility="Collapsed" />
+                <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                           Text="Du meldest dich im Browser an, mit zweitem Faktor, falls dein Konto das verlangt. Mail42 erfährt dein Passwort nicht." />
+                <TextBlock Margin="0,6,0,0" FontSize="12" Opacity="0.7" Text="Oder mit Passwort:" />
+            </StackPanel>
+
             <PasswordBox x:Name="PasswordBox" Header="Passwort" />
 
             <Expander x:Name="ServerExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Header="Server-Einstellungen">
@@ -54,7 +66,7 @@
 
             <StackPanel x:Name="BusyPanel" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
                 <ProgressRing Width="16" Height="16" IsActive="True" />
-                <TextBlock Text="Verbindung wird geprüft …" />
+                <TextBlock x:Name="BusyText" Text="Verbindung wird geprüft …" TextWrapping="Wrap" />
             </StackPanel>
             <TextBlock x:Name="ErrorText" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
         </StackPanel>

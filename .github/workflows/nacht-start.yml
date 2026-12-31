@@ -1,0 +1,25 @@
+name: Nachttests starten
+
+# GitHub startet Zeitpläne nur aus dem Standardzweig. Dieser kleine Ablauf startet darum jede Nacht
+# die eigentlichen Nachttests, die mit allen Testdateien im Testzweig liegen (siehe dort tests/README.md).
+on:
+  schedule:
+    - cron: '0 0 * * *' # 01:00 Berlin (Winterzeit)
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    name: Nachttests anstoßen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kern, Android, iPhone, Mac starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in nacht-kern.yml nacht-android.yml nacht-ios.yml nacht-mac.yml; do
+            gh api -X POST "repos/${{ github.repository }}/actions/workflows/$wf/dispatches" \
+              -f ref=claude/project-thread-ge8s7i && echo "gestartet: $wf"
+          done

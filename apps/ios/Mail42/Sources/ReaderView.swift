@@ -672,15 +672,23 @@ struct MailBody: UIViewRepresentable {
     })();
     """
 
-    /// Zitierten Verlauf und lange Signaturen hinter „···“ einklappen (wie Android).
+    /// Zitierten Verlauf und lange Signaturen hinter einem Knopf mit Text einklappen (wie Android).
     static let foldJS = """
     (function(){
       if (window.__m42f) return; window.__m42f = 1;
       var w = document.querySelector('.m42-wrap'); if (!w || w.querySelector('details.m42-more')) return;
       function before(el){ var r = document.createRange(); r.setStart(w, 0); r.setEndBefore(el); return r.toString().replace(/\\s+/g,'').length; }
-      function fold(el){
+      // Kai 31.12.2026: Knopf mit Text statt „···“; das Aussehen kommt aus dem CSS des Kerns.
+      function box(label){
         var d = document.createElement('details'); d.className = 'm42-more';
-        var s = document.createElement('summary'); s.textContent = '···'; d.appendChild(s);
+        var s = document.createElement('summary');
+        s.innerHTML = '<span class="m42-c"></span><span class="m42-o">Ausblenden<span class="m42-v">▲</span></span>';
+        s.firstChild.textContent = label;
+        var v = document.createElement('span'); v.className = 'm42-v'; v.textContent = '▼'; s.firstChild.appendChild(v);
+        d.appendChild(s); return d;
+      }
+      function fold(el){
+        var d = box('Früheren Verlauf anzeigen');
         el.parentNode.insertBefore(d, el);
         var n = el; while (n) { var next = n.nextSibling; d.appendChild(n); n = next; }
       }
@@ -693,8 +701,7 @@ struct MailBody: UIViewRepresentable {
       // Nur die Signatur selbst einklappen, nicht alles danach: bei Thunderbird steht eine Weiterleitung
       // unter der Signatur (Kai 30.12.2026: Inhalt und Download-Links fehlten).
       if (sig && !sig.closest('details') && sig.offsetHeight > 140 && before(sig) > 0) {
-        var sd = document.createElement('details'); sd.className = 'm42-more';
-        var ss = document.createElement('summary'); ss.textContent = '···'; sd.appendChild(ss);
+        var sd = box('Signatur anzeigen');
         sig.parentNode.insertBefore(sd, sig); sd.appendChild(sig);
       }
       document.querySelectorAll('details.m42-more').forEach(function(d){

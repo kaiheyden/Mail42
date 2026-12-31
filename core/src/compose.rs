@@ -231,7 +231,10 @@ pub(crate) fn derived_draft(
         } else {
             reply_to
         };
-        if sender.iter().all(|(_, e)| is_own(e)) {
+        // Nur eine Mail DIESES Kontos (z. B. aus „Gesendet“) geht wieder an ihre Empfänger. Kam sie von einem
+        // anderen eigenen Konto (Kai 31.12.2026: Klug an Gmail), geht die Antwort an dieses Konto zurück.
+        let this_account = |email: &str| same_mailbox(email, &account.email);
+        if sender.iter().all(|(_, e)| this_account(e)) {
             // Antwort auf eine eigene Mail geht wieder an deren Empfänger.
             to = addresses(m.to());
         } else {
@@ -249,7 +252,7 @@ pub(crate) fn derived_draft(
                 }
             };
             let others = addresses(m.to());
-            if to.iter().all(|(_, e)| is_own(e)) {
+            if to.iter().all(|(_, e)| this_account(e)) {
                 add(others, &mut to);
             } else {
                 add(others, &mut cc);
@@ -878,6 +881,25 @@ mod tests {
     }
 
     #[test]
+    fn reply_to_mail_from_my_other_account_goes_back_to_it() {
+        let account = AccountRow {
+            id: 2, kind: crate::AccountKind::Imap, name: String::new(), email: "erika@googlemail.com".into(),
+            color: String::new(), imap_host: String::new(), imap_port: 993, imap_security: Security::Tls,
+            username: String::new(), last_sync: 0, smtp_host: String::new(), smtp_port: 465,
+            smtp_security: Security::Tls, label: "Google".into(), logo: String::new(),
+        };
+        let own: std::collections::HashSet<String> =
+            ["erika@googlemail.com", "erika@gmail.com", "e.muster@firma.example"].iter().map(|s| s.to_string()).collect();
+        let from_work = b"From: Erika Muster <e.muster@firma.example>\r\nTo: erika@googlemail.com\r\nSubject: Test\r\nMessage-ID: <a@x>\r\n\r\nHallo\r\n";
+        let d = derived_draft(&account, &own, 1, from_work, DraftKind::Reply, "").unwrap();
+        assert_eq!(d.to, "Erika Muster <e.muster@firma.example>");
+        // Aus „Gesendet“ dieses Kontos: wieder an den Empfänger.
+        let sent = b"From: erika@gmail.com\r\nTo: Anna <anna@example.org>\r\nSubject: Test\r\nMessage-ID: <b@x>\r\n\r\nHallo\r\n";
+        let d = derived_draft(&account, &own, 1, sent, DraftKind::Reply, "").unwrap();
+        assert_eq!(d.to, "Anna <anna@example.org>");
+    }
+
+    #[test]
     fn subjects_get_one_prefix() {
         assert_eq!(prefixed("Angebot", DraftKind::Reply), "AW: Angebot");
         assert_eq!(prefixed("Re: Angebot", DraftKind::Reply), "Re: Angebot");
@@ -920,4 +942,16 @@ mod tests {
             "Gesendet an Anna und 2 weitere"
         );
     }
+}
+
+/// Gleiches Postfach, auch bei gmail.com/googlemail.com.
+fn same_mailbox(a: &str, b: &str) -> bool {
+    let norm = |x: &str| {
+        let x = x.trim().to_lowercase();
+        match x.rsplit_once('@') {
+            Some((u, "googlemail.com")) => format!("{u}@gmail.com"),
+            _ => x,
+        }
+    };
+    norm(a) == norm(b)
 }

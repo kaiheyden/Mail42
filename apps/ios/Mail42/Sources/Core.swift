@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 46bf8a2 (Geplant, Weiterleitungen im Original, Ablage über WebDAV, Ablage-Ordner je Konto, Kontaktfrage fremde Person, Drive-Ablage-Fix, Termintitel aus Inhalt, forward_many, WAL-Grenze, Tempo Runde 3, Office-Ansicht) + Mac 0fa83b5, df0ecad.
+// Kern-Stand: Android-Zweig bis c353f45 (Antwort an anderes eigenes Konto, Aufklapp-Knöpfe, Geplant, Weiterleitungen im Original, Ablage über WebDAV, Ablage-Ordner je Konto, Kontaktfrage fremde Person, Drive-Ablage-Fix, Termintitel aus Inhalt, forward_many, WAL-Grenze, Tempo Runde 3, Office-Ansicht) + Mac 0fa83b5, df0ecad.
 import Foundation
 import UIKit
 

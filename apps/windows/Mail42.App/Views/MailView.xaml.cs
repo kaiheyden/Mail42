@@ -20,12 +20,14 @@ public sealed partial class MailView : UserControl
     private readonly DispatcherQueueTimer _markReadDelay;
     private string _key = "all-inboxes";
     private string? _search;
-    private string _filter = "all";
+    // Ein Postfach öffnet immer auf „Alle“ (Kai, 2026-12-05), nie auf einem gemerkten Filter.
+    private string _filter = "everything";
     private List<MessageItem> _all = new();
     private List<MessageItem> _items = new();
     private string _sort = "newest";
     private int _loadVersion;
     private bool _restoring; // Auswahl wird gerade vom Programm gesetzt, nicht vom Menschen
+    private bool _fadeNext; // die nächste neu aufgebaute Liste blendet weich ein
 
     public MailView()
     {
@@ -55,12 +57,28 @@ public sealed partial class MailView : UserControl
         FocusToggle.IsChecked = AppCore.Engine.UiState("focus") != "0";
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.Medium = ThemeService.Settings.density == Density.Medium;
-        MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
-        (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
+        MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 1;
+        (MessageItem.PreviewLineCount switch { 0 => Preview0, 2 => Preview2, 3 => Preview3, _ => Preview1 }).IsChecked = true;
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.
         List.AddHandler(PointerPressedEvent, new PointerEventHandler(List_PointerPressed), true);
         Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
-        Loaded += (_, _) => UpdateChips();
+        Loaded += (_, _) => BuildChips();
+        // Die Zeilen sollen beim Neuaufbau nicht einzeln hereinspringen (das wirkt wie ein Blitzen).
+        List.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
+    }
+
+    /// <summary>Der rote Punkt einer markierten Mail pulsiert sanft (im seriösen Modus steht er still).</summary>
+    private void MarkDot_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (!Ui.Playful || sender is not UIElement dot) return;
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(dot);
+        var pulse = visual.Compositor.CreateScalarKeyFrameAnimation();
+        pulse.InsertKeyFrame(0f, 1f);
+        pulse.InsertKeyFrame(0.5f, 0.45f);
+        pulse.InsertKeyFrame(1f, 1f);
+        pulse.Duration = TimeSpan.FromMilliseconds(1400);
+        pulse.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
+        visual.StartAnimation("Opacity", pulse);
     }
 
     /// <summary>Postfach zeigen. <paramref name="search"/> kommt aus dem Suchfeld der Titelleiste.</summary>
@@ -69,17 +87,67 @@ public sealed partial class MailView : UserControl
         var other = key != _key;
         if (other)
         {
-            _filter = "all";
+            _fadeNext = true;
+            _filter = "everything";
             UpdateChips();
+            _listSearchDelay?.Stop();
+            _settingListSearch = true;
+            ListSearch.Text = string.Empty;
+            _settingListSearch = false;
         }
         _key = key;
         _search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        // Steht im Suchfeld der Liste noch etwas, gilt es weiter (z. B. nach einem Abgleich).
+        if (_search == null && ListSearch.Text.Trim().Length > 0) _search = ListSearch.Text.Trim();
         if (_search == null) ClearSearchFilters();
         SearchFilters.Visibility = Ui.Visible(_search != null);
         UpdateSearchFilters();
-        MailboxTitle.Text = await AppCore.Run(e => e.MailboxTitle(key));
+        // In den Treffern der Suche über alle Konten gibt es kein zweites Suchfeld.
+        ListSearch.Visibility = Ui.Visible(key != "everything");
+        var title = await AppCore.Run(e => e.MailboxTitle(key));
+        MailboxTitle.Text = title;
+        ListSearch.PlaceholderText = string.IsNullOrWhiteSpace(title) ? "In diesem Ordner suchen" : $"In {title} suchen";
         // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
         await RefreshAsync(selectMessage, replaceSelection: other, rebuild: other);
+    }
+
+    // ---------- Suchfeld über der Liste ----------
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _listSearchDelay;
+    private bool _settingListSearch;
+
+    /// <summary>Text im Suchfeld der Liste hat sich geändert: kurz warten (Tippen), dann in diesem Ordner suchen.</summary>
+    private void ListSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_settingListSearch) return;
+        if (_listSearchDelay == null)
+        {
+            _listSearchDelay = DispatcherQueue.CreateTimer();
+            _listSearchDelay.Interval = TimeSpan.FromMilliseconds(250);
+            _listSearchDelay.IsRepeating = false;
+            _listSearchDelay.Tick += async (_, _) => await ApplyListSearchAsync();
+        }
+        _listSearchDelay.Stop();
+        _listSearchDelay.Start();
+    }
+
+    private async Task ApplyListSearchAsync()
+    {
+        if (_key == "everything") return;
+        var text = ListSearch.Text.Trim();
+        _search = text.Length == 0 ? null : text;
+        if (_search == null) ClearSearchFilters();
+        SearchFilters.Visibility = Ui.Visible(_search != null);
+        UpdateSearchFilters();
+        await RefreshAsync(replaceSelection: true, rebuild: true);
+    }
+
+    /// <summary>Esc leert das Suchfeld der Liste.</summary>
+    private void ListSearch_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || ListSearch.Text.Length == 0) return;
+        ListSearch.Text = string.Empty;
+        e.Handled = true;
     }
 
     /// <summary>Die ausgewählten Mails in der Reihenfolge der Liste.</summary>
@@ -96,6 +164,9 @@ public sealed partial class MailView : UserControl
     /// Liste neu laden. Die Auswahl bleibt, außer es wird eine bestimmte Mail verlangt
     /// (<paramref name="selectMessage"/>) oder die Auswahl soll ersetzt werden.
     /// </summary>
+    /// <summary>Die KI wurde ein- oder ausgeschaltet: die Helfer an der offenen Mail anpassen.</summary>
+    public void RefreshSmart() => Reader.RefreshSmart();
+
     public async Task RefreshAsync(long selectMessage = 0, bool replaceSelection = false, bool rebuild = false)
     {
         var version = ++_loadVersion;
@@ -119,6 +190,9 @@ public sealed partial class MailView : UserControl
             var dark = ActualTheme == ElementTheme.Dark;
             _all = rows.Select(r => new MessageItem(r, dark)).ToList();
             ShowItems(keep);
+            // Anderes Postfach: Die Liste blendet weich ein, statt aufzublitzen.
+            if (_fadeNext) Ui.FadeIn(List, 220);
+            _fadeNext = false;
         }
         catch (Exception ex)
         {
@@ -129,7 +203,7 @@ public sealed partial class MailView : UserControl
 
     private static bool SameRow(MessageRow row, MessageItem item) =>
         row.id == item.Id && row.unread == item.Unread && row.flagged == item.Flagged && row.answered == item.Row.answered
-        && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important && row.bulk == item.Row.bulk
+        && row.section == item.Row.section && row.pinned == item.Row.pinned && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important && row.bulk == item.Row.bulk
         && row.categories.Select(c => c.name).SequenceEqual(item.Row.categories.Select(c => c.name))
         && row.workState == item.Row.workState && row.handler == item.Row.handler && row.handledByMe == item.Row.handledByMe;
 
@@ -138,7 +212,8 @@ public sealed partial class MailView : UserControl
     {
         // Fokus-Posteingang: Der Kern kennzeichnet Newsletter und Werbung, sie liegen unter „Sonstige“.
         var other = _all.Count(i => i.Row.bulk);
-        if (_filter == "other" && other == 0) _filter = "all";
+        if (_filter is "other" or "everything" && other == 0) _filter = "all";
+        ChipEverything.Visibility = Ui.Visible(other > 0);
         ChipOther.Visibility = Ui.Visible(other > 0);
         ChipOther.Content = other > 0 ? $"Sonstige {other}" : "Sonstige";
         ChipAll.Content = other > 0 ? "Fokus" : "Alle";
@@ -148,14 +223,25 @@ public sealed partial class MailView : UserControl
             "unread" => _all.Where(i => i.Unread).ToList(),
             "important" => _all.Where(i => i.Row.important).ToList(),
             "other" => _all.Where(i => i.Row.bulk).ToList(),
+            "everything" => _all,
+            { } chip when chip.StartsWith("chip:") => _all.Where(i => i.Row.chips.Contains(chip[5..])).ToList(),
             _ => other > 0 ? _all.Where(i => !i.Row.bulk).ToList() : _all,
         };
         // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
         Func<MessageItem, string> section = i => i.Row.section;
+        // Nur „Fokus“ teilt in Wichtig, Datum und Newsletter. „Alle“, „Ungelesen“ und „Wichtig“ zeigen jede Mail
+        // schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac und unter Android.
+        if ((_filter is "everything" or "unread" or "important" || _filter.StartsWith("chip:")) && _items.Any(i => FocusSections.Contains(i.Row.section)))
+        {
+            // Angeheftete bleiben oben, darunter alles nach Datum.
+            _items = _items.OrderByDescending(i => i.Pinned).ThenByDescending(i => i.Row.timestamp).ToList();
+            // Ohne Überschriften wie im Leitstand: Die orange Nadel zeigt, was angeheftet ist, das Datum steht in der Zeile.
+            section = _ => string.Empty;
+        }
         switch (_sort)
         {
             case "oldest":
-                _items = _items.AsEnumerable().Reverse().ToList();
+                _items = _items.AsEnumerable().Reverse().OrderByDescending(i => i.Pinned).ToList();
                 break;
             case "sender":
                 _items = _items.OrderBy(i => i.Sender, StringComparer.CurrentCultureIgnoreCase).ThenByDescending(i => i.Row.timestamp).ToList();
@@ -184,6 +270,7 @@ public sealed partial class MailView : UserControl
             }
             groups[^1].Add(item);
         }
+        PreloadSoon();
         _restoring = true;
         try
         {
@@ -204,6 +291,16 @@ public sealed partial class MailView : UserControl
             : "Keine Nachrichten";
         EmptyLabel.Visibility = Ui.Visible(_items.Count == 0);
         SelectIds(keep);
+    }
+
+    private static readonly HashSet<string> FocusSections = new() { "Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere" };
+
+    /// <summary>Wie format::date_group im Kern.</summary>
+    private static string DateGroup(long timestamp)
+    {
+        var day = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToLocalTime().Date;
+        var days = (DateTime.Now.Date - day).Days;
+        return days <= 0 ? "Heute" : days == 1 ? "Gestern" : days <= 6 ? "Diese Woche" : "Früher";
     }
 
     /// <summary>Genau diese Mails auswählen (soweit sie in der Liste stehen) und den Lesebereich nachziehen.</summary>
@@ -290,12 +387,15 @@ public sealed partial class MailView : UserControl
 
     private void ClearSelection_Click(object sender, RoutedEventArgs e) => List.SelectedItems.Clear();
 
-    /// <summary>Der Kreis vorn an einer Mail: nimmt sie zur Auswahl dazu oder wieder heraus, ohne die anderen zu verlieren.</summary>
+    private bool _towelSelect;
+
+    /// <summary>Das Handtuch vorn an einer Mail: nimmt sie zur Auswahl dazu oder wieder heraus, ohne die anderen zu verlieren.</summary>
     private void RowCheck_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not MessageItem item) return;
         var index = List.Items.IndexOf(item);
         if (index < 0) return;
+        _towelSelect = true;
         var range = new Microsoft.UI.Xaml.Data.ItemIndexRange(index, 1);
         if (List.SelectedItems.Contains(item)) List.DeselectRange(range);
         else List.SelectRange(range);
@@ -329,10 +429,17 @@ public sealed partial class MailView : UserControl
     {
         var selected = List.SelectedItems.OfType<MessageItem>().ToHashSet();
         var multi = selected.Count >= 2;
-        foreach (var item in _items) item.Checked = multi && selected.Contains(item);
+        // Eine einzelne Mail gilt nur dann als markiert, wenn sie über ihr Handtuch gewählt wurde (nicht beim Öffnen).
+        if (selected.Count == 0) _towelSelect = false;
+        var marked = multi || _towelSelect;
+        foreach (var item in _items)
+        {
+            item.Checked = marked && selected.Contains(item);
+            item.Marking = marked;
+        }
         var all = _items.Count > 0 && selected.Count == _items.Count;
         SelectAllMark.Opacity = all ? 1 : 0;
-        SelectAllLabel.Text = multi ? $"{selected.Count} ausgewählt" : "Alle auswählen";
+        SelectAllLabel.Text = multi ? (selected.Count == 42 && Ui.Playful ? "42 markiert · die Antwort" : $"{selected.Count} markiert") : "Alle auswählen";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SelectAllButton, SelectAllLabel.Text);
         ClearSelectionButton.Visibility = Ui.Visible(multi);
     }
@@ -563,13 +670,138 @@ public sealed partial class MailView : UserControl
     private void UpdateChips()
     {
         var colors = ThemeService.For(ActualTheme).colors;
-        foreach (var chip in new[] { ChipAll, ChipOther, ChipUnread, ChipImportant })
+        // Wie im Leitstand: der aktive Filter dunkel gefüllt, die anderen hell mit feinem Rand.
+        foreach (var chip in new[] { ChipEverything, ChipAll, ChipOther, ChipUnread, ChipImportant }.Concat(CustomChips.Children.OfType<Button>()))
         {
             var active = (string)chip.Tag == _filter;
-            chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);
-            chip.BorderBrush = Ui.Brush(active ? colors.surfaceStrong : colors.separator);
-            chip.Foreground = Ui.Brush(active ? colors.textPrimary : colors.textSecondary);
+            chip.Background = Ui.Brush(active ? colors.textPrimary : colors.list);
+            chip.BorderBrush = Ui.Brush(active ? colors.textPrimary : colors.separator);
+            chip.Foreground = Ui.Brush(active ? colors.list : colors.textPrimary);
             chip.FontWeight = Ui.Weight(active);
+        }
+        ChipEdit.Background = Ui.Brush(colors.list);
+        ChipEdit.BorderBrush = Ui.Brush(colors.separator);
+        ChipEdit.Foreground = Ui.Brush(colors.textSecondary);
+    }
+
+    // ---------- Vorladen ----------
+
+    private readonly HashSet<long> _preloaded = new();
+    private int _preloadRound;
+
+    /// <summary>
+    /// Die obersten 20 Mails leise vorbereiten (Inhalt holen und aufbereiten), damit das Öffnen sofort geht.
+    /// Jede Mail nur einmal; ein neuer Listenstand löst den alten Durchlauf ab.
+    /// </summary>
+    private void PreloadSoon()
+    {
+        var ids = _items.Take(20).Select(i => i.Id).Where(id => !_preloaded.Contains(id)).ToList();
+        if (ids.Count == 0) return;
+        var round = ++_preloadRound;
+        var dark = ActualTheme == ElementTheme.Dark;
+        foreach (var id in ids) _preloaded.Add(id);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(600);
+            foreach (var id in ids)
+            {
+                if (round != _preloadRound) return;
+                try
+                {
+                    AppCore.Engine.Message(id, dark);
+                }
+                catch
+                {
+                    // Vorladen ist nur Komfort: Beim Öffnen wird ohnehin noch einmal geladen.
+                }
+            }
+        });
+    }
+
+    // ---------- Frei bestimmbare Filter über der Liste ----------
+
+    private List<ListChip> _chips = new();
+
+    /// <summary>Die Filter aus dem Kern über die Liste setzen. „Ungelesen“ und „Wichtig“ haben feste Knöpfe.</summary>
+    private void BuildChips()
+    {
+        try
+        {
+            _chips = AppCore.Engine.ListChips();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Filter: " + ex.Message);
+            _chips = new();
+        }
+        ChipUnread.Visibility = Ui.Visible(_chips.FirstOrDefault(c => c.id == "unread")?.visible ?? true);
+        ChipImportant.Visibility = Ui.Visible(_chips.FirstOrDefault(c => c.id == "important")?.visible ?? true);
+        CustomChips.Children.Clear();
+        foreach (var chip in _chips.Where(c => c.visible && c.id is not ("unread" or "important")))
+        {
+            var button = new Button { Content = chip.name, Tag = "chip:" + chip.id, Style = (Style)Resources["Chip"] };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "Chip_" + chip.id);
+            button.Click += Chip_Click;
+            CustomChips.Children.Add(button);
+        }
+        var shown = _filter switch
+        {
+            "unread" => ChipUnread.Visibility == Visibility.Visible,
+            "important" => ChipImportant.Visibility == Visibility.Visible,
+            { } f when f.StartsWith("chip:") => _chips.Any(c => c.visible && "chip:" + c.id == f),
+            _ => true,
+        };
+        if (!shown) _filter = "everything";
+        UpdateChips();
+    }
+
+    private async void ChipEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (await ChipEditor.ShowAsync(XamlRoot, ActualTheme))
+        {
+            BuildChips();
+            await RefreshAsync(rebuild: true);
+        }
+    }
+
+    /// <summary>Rechtsklick-Menü: den Absender der Mails in einen Filter aufnehmen oder dort nicht mehr zeigen.</summary>
+    private void AddChipMenu(MenuFlyout menu, List<MessageItem> items)
+    {
+        var own = _chips.Where(c => c.id is not ("unread" or "important")).ToList();
+        if (own.Count == 0) return;
+        var into = new MenuFlyoutSubItem { Text = "In Filter aufnehmen", Icon = new FontIcon { Glyph = "\uE71C" } };
+        foreach (var chip in own)
+        {
+            var entry = new MenuFlyoutItem { Text = chip.name };
+            entry.Click += (_, _) => _ = ChipSendersAsync(chip, items, true);
+            into.Items.Add(entry);
+        }
+        menu.Items.Add(into);
+        if (_filter.StartsWith("chip:") && own.FirstOrDefault(c => "chip:" + c.id == _filter) is { } current)
+        {
+            var remove = new MenuFlyoutItem { Text = $"Nicht mehr in „{current.name}“", Icon = new FontIcon { Glyph = "\uE8D9" } };
+            remove.Click += (_, _) => _ = ChipSendersAsync(current, items, false);
+            menu.Items.Add(remove);
+        }
+    }
+
+    private async Task ChipSendersAsync(ListChip chip, List<MessageItem> items, bool include)
+    {
+        try
+        {
+            var kept = new List<string>();
+            foreach (var email in items.Select(i => i.Row.senderEmail).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                kept.Add(await AppCore.Run(en => en.ChipSender(chip.id, email, include)));
+            }
+            BuildChips();
+            await RefreshAsync(rebuild: true);
+            var what = string.Join(", ", kept.Where(k => k.Length > 0).Distinct());
+            if (what.Length > 0) App.Window?.ShowMessage(include ? $"„{chip.name}“ zeigt jetzt auch {what}." : $"„{chip.name}“ zeigt {what} nicht mehr.");
+        }
+        catch (Exception ex)
+        {
+            App.Window?.ShowMessage(ex.Message);
         }
     }
 
@@ -645,7 +877,15 @@ public sealed partial class MailView : UserControl
                     if (items.Count == 1 && App.Window != null) await App.Window.ComposeAsync(action, ids[0]);
                     break;
                 case "delete":
-                    await RelocateAsync(items, e => e.DeleteMessages(ids));
+                    var dust = await RowDustAsync(items);
+                    try
+                    {
+                        await RelocateAsync(items, e => e.DeleteMessages(ids));
+                    }
+                    finally
+                    {
+                        dust?.Stop();
+                    }
                     break;
                 case "archive":
                     await RelocateAsync(items, e => e.ArchiveMessages(ids));
@@ -696,6 +936,13 @@ public sealed partial class MailView : UserControl
                     App.Window?.PushChangesSoon();
                     App.Window?.SetUnreadCountsChanged();
                     break;
+                case "toggle-pin":
+                    var pin = items.Any(i => !i.Pinned);
+                    await AppCore.Run(e => e.SetPinned(ids, pin));
+                    App.Window?.PushChangesSoon();
+                    await RefreshAsync(rebuild: true);
+                    App.Window?.ShowMessage(pin ? (ids.Count == 1 ? "Angeheftet: Die Mail bleibt oben in der Liste." : $"{ids.Count} Mails angeheftet.") : (ids.Count == 1 ? "Gelöst: Die Mail steht wieder nach Datum." : $"{ids.Count} Mails gelöst."));
+                    break;
                 case "toggle-flag":
                     var flag = items.Any(i => !i.Flagged);
                     foreach (var i in items) i.Flagged = flag;
@@ -711,6 +958,42 @@ public sealed partial class MailView : UserControl
             Log.Write($"Aktion {action}: {ex}");
             App.Window?.ShowMessage(ex.Message);
             await RefreshAsync(rebuild: true);
+        }
+    }
+
+    /// <summary>
+    /// Gelöschte Mails zerfallen zu Pixelstaub (wie unter Android und auf dem Mac): Die Zeile blendet aus, Körnchen
+    /// treiben nach rechts oben. Nur im Panik-Modus und wenn Windows Animationen zeigt. Liefert die laufende
+    /// Ausblendung, die nach dem Löschen angehalten wird, damit wiederverwendete Zeilen nicht unsichtbar bleiben.
+    /// </summary>
+    private async Task<Microsoft.UI.Xaml.Media.Animation.Storyboard?> RowDustAsync(List<MessageItem> items)
+    {
+        if (!Ui.AnimationsEnabled || !Ui.Playful) return null;
+        try
+        {
+            var rows = items.Select(i => List.ContainerFromItem(i) as FrameworkElement)
+                .Where(c => c != null && c.ActualHeight > 0).Select(c => c!).Take(12).ToList();
+            if (rows.Count == 0) return null;
+            var color = Ui.Brush(ThemeService.For(ActualTheme).colors.textSecondary);
+            var grains = Math.Max(40, 220 / rows.Count);
+            var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            foreach (var row in rows)
+            {
+                var box = row.TransformToVisual(RowDust).TransformBounds(new Windows.Foundation.Rect(0, 0, row.ActualWidth, row.ActualHeight));
+                PixelDust.Burst(RowDust, box, color, grains, 500);
+                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { From = 1, To = 0, Duration = TimeSpan.FromMilliseconds(220) };
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, row);
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+                board.Children.Add(fade);
+            }
+            board.Begin();
+            await Task.Delay(360);
+            return board;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Pixelstaub Liste: " + ex.Message);
+            return null;
         }
     }
 
@@ -868,6 +1151,7 @@ public sealed partial class MailView : UserControl
                 }
             }
             if (item == null || List.SelectedItems.Contains(item)) return;
+            _towelSelect = false;
             _restoring = true;
             try
             {
@@ -932,6 +1216,8 @@ public sealed partial class MailView : UserControl
             }
             Add(items.Any(i => i.Unread) ? "Als gelesen markieren" : "Als ungelesen markieren", items.Any(i => i.Unread) ? "\uE8C3" : "\uE715", "toggle-read");
             Add(items.Any(i => !i.Flagged) ? "Markieren" : "Markierung entfernen", "\uE7C1", "toggle-flag");
+            Add(items.Any(i => !i.Pinned) ? "Anheften" : "Lösen", items.Any(i => !i.Pinned) ? "\uE718" : "\uE77A", "toggle-pin");
+            AddChipMenu(menu, items);
             menu.Items.Add(new MenuFlyoutSeparator());
             Add("Archivieren", "\uE7B8", "archive");
             Add(_key == "smart:snoozed" ? "Jetzt zurückholen" : "Zurückstellen", "\uE823", "snooze");
@@ -1148,20 +1434,37 @@ public sealed partial class MailView : UserControl
         _dragging = Splitter.CapturePointer(e.Pointer);
         _dragStartX = e.GetCurrentPoint(this).Position.X;
         _dragStartWidth = ListColumn.Width.Value;
+        _dragWidth = null;
+        if (_dragging) Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Splitter_Frame;
         e.Handled = true;
     }
+
+    /// <summary>Die Breite, die beim nächsten Bild gilt. Eine schnelle Maus meldet sich viel öfter, als gezeichnet wird.</summary>
+    private double? _dragWidth;
 
     private void Splitter_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
         if (!_dragging) return;
-        SetListWidth(_dragStartWidth + e.GetCurrentPoint(this).Position.X - _dragStartX);
+        // Nur merken: Jede Meldung sofort umzusetzen hieße, Liste und Mail mehrmals pro Bild neu anzuordnen, und das ruckelt.
+        _dragWidth = _dragStartWidth + e.GetCurrentPoint(this).Position.X - _dragStartX;
         e.Handled = true;
+    }
+
+    /// <summary>Einmal pro Bild: die zuletzt gemeldete Breite übernehmen.</summary>
+    private void Splitter_Frame(object? sender, object e)
+    {
+        if (_dragWidth is not { } width) return;
+        _dragWidth = null;
+        SetListWidth(width);
     }
 
     private void Splitter_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
         if (!_dragging) return;
         _dragging = false;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Splitter_Frame;
+        if (_dragWidth is { } last) SetListWidth(last);
+        _dragWidth = null;
         Splitter.ReleasePointerCapture(e.Pointer);
         SetSplitterHighlight(false);
         SaveListWidth();
@@ -1185,7 +1488,9 @@ public sealed partial class MailView : UserControl
         var theme = ThemeService.For(ActualTheme);
         SplitterLine.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.separator);
         SplitterLine.Width = on ? 2 : 1;
-        SplitterGrip.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.textTertiary, on ? (byte)255 : (byte)150);
+        SplitterGrip.Background = Ui.Brush(on ? theme.colors.accent : theme.colors.textTertiary, on ? (byte)255 : (byte)150);
+        var dots = Ui.Brush(theme.colors.background);
+        SplitterDot1.Fill = SplitterDot2.Fill = SplitterDot3.Fill = dots;
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)

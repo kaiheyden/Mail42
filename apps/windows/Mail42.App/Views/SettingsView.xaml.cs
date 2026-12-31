@@ -1,6 +1,7 @@
 using Mail42.Core;
 using Mail42.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
 
@@ -19,6 +20,7 @@ public sealed partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+        BuildSections();
         foreach (var f in Fonts) FontChoice.Items.Add(f);
         Load();
         Loaded += async (_, _) => await LoadAccountsAsync();
@@ -39,7 +41,15 @@ public sealed partial class SettingsView : UserControl
         UndoSendChoice.SelectedIndex = AppCore.Engine.UndoSendSeconds() switch { 0 => 0, <= 5 => 1, <= 10 => 2, <= 20 => 3, _ => 4 };
         NotifyToggle.IsOn = s.notifications;
         HomeDarkToggle.IsOn = s.homeDark;
-        SidebarBlackToggle.IsOn = AppCore.Engine.UiState("sidebar_black") == "1";
+        EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
+        FunModeToggle.IsOn = Ui.Playful;
+        SuggestionsToggle.IsOn = AppCore.Engine.UiState("bt_suggestions") != "0";
+        AiAutoToggle.IsOn = AppCore.Engine.AiAuto();
+        BriefingToggle.IsOn = AppCore.Engine.UiState("briefing") != "0";
+        HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
+        ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
+        VoiceToggle.IsOn = Voice.On;
+        ShowVoiceSetup(AppCore.Engine.VoiceSetup(), string.Empty);
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
         ShowPro(ProToggle.IsOn);
         CompanyBox.Text = s.companyName;
@@ -66,6 +76,7 @@ public sealed partial class SettingsView : UserControl
             var row = new Grid { ColumnSpacing = 12 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -114,9 +125,36 @@ public sealed partial class SettingsView : UserControl
             };
             Grid.SetColumn(away, 4);
             row.Children.Add(away);
+            // Das Beispielkonto hat keinen Server; nur die Klicktests öffnen den Dialog auch dort.
+            if (a.kind == AccountKind.Imap || LaunchOptions.Current.TestHooks)
+            {
+                var server = new Button { Content = "Server", Tag = a };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(server, "AccountServer");
+                ToolTipService.SetToolTip(server, "Posteingang, Postausgang, Benutzer und Passwort ändern");
+                server.Click += async (_, _) =>
+                {
+                    try
+                    {
+                        if (!await AccountServerDialog.ShowAsync(XamlRoot, ActualTheme, a)) return;
+                        await LoadAccountsAsync();
+                        if (App.Window != null)
+                        {
+                            await App.Window.RefreshSidebarAsync();
+                            App.Window.ShowMessage("Server-Einstellungen gespeichert");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("Server-Einstellungen: " + ex);
+                        App.Window?.ShowMessage(ex.Message);
+                    }
+                };
+                Grid.SetColumn(server, 5);
+                row.Children.Add(server);
+            }
             var remove = new Button { Content = "Entfernen", Tag = a };
             remove.Click += Remove_Click;
-            Grid.SetColumn(remove, 5);
+            Grid.SetColumn(remove, 6);
             row.Children.Add(remove);
             AccountList.Children.Add(row);
         }
@@ -630,6 +668,104 @@ public sealed partial class SettingsView : UserControl
 
     private void Toggle_Changed(object sender, RoutedEventArgs e) => Save();
 
+    // ---------- Aufklappbare Bereiche ----------
+
+    /// <summary>Welcher Bereich offen ist; bleibt über das Neuaufbauen der Seite hinweg erhalten.</summary>
+    private static string _openSection = "Darstellung";
+    private readonly List<(string Title, Button Header, FontIcon Arrow, StackPanel Body)> _sectionParts = new();
+
+    private static bool AllSectionsOpen => AppCore.Engine.UiState("settings_all_open") == "1";
+
+    /// <summary>
+    /// Die Einstellungen als aufklappbare Bereiche wie unter Android: Jede Überschrift wird zur Zeile mit Pfeil, es ist
+    /// immer nur ein Bereich offen. „Alle aufklappen“ oben zeigt wieder alles auf einmal.
+    /// </summary>
+    private void BuildSections()
+    {
+        var titleStyle = (Style)Resources["SectionTitle"];
+        var children = SettingsPanel.Children.ToList();
+        StackPanel? body = null;
+        foreach (var child in children)
+        {
+            if (child is TextBlock { } title && ReferenceEquals(title.Style, titleStyle))
+            {
+                var at = SettingsPanel.Children.IndexOf(title);
+                SettingsPanel.Children.RemoveAt(at);
+                var name = title.Text;
+                var proOnly = title.Tag as string == "pro";
+                var arrow = new FontIcon { Glyph = "\uE70D", FontSize = 11, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["M42TextSecondary"], VerticalAlignment = VerticalAlignment.Center };
+                var row = new Grid { ColumnSpacing = 10 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                title.Style = null;
+                title.FontSize = 15;
+                title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                title.Margin = new Thickness(0);
+                title.Tag = null;
+                row.Children.Add(title);
+                Grid.SetColumn(arrow, 1);
+                row.Children.Add(arrow);
+                var header = new Button
+                {
+                    Content = row,
+                    Tag = proOnly ? "pro" : null,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(4, 12, 6, 12),
+                    Margin = new Thickness(0, 8, 0, 0),
+                    BorderThickness = new Thickness(0),
+                    Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                };
+                AutomationProperties.SetAutomationId(header, "Section_" + name);
+                AutomationProperties.SetName(header, name);
+                header.Click += (_, _) =>
+                {
+                    if (AllSectionsOpen) return;
+                    _openSection = _openSection == name ? string.Empty : name;
+                    ShowSections();
+                };
+                body = new StackPanel { Margin = new Thickness(0, 2, 0, 6) };
+                SettingsPanel.Children.Insert(at, header);
+                SettingsPanel.Children.Insert(at + 1, body);
+                _sectionParts.Add((name, header, arrow, body));
+            }
+            else if (body != null && child is FrameworkElement element)
+            {
+                SettingsPanel.Children.Remove(element);
+                body.Children.Add(element);
+            }
+        }
+        var all = new HyperlinkButton { Padding = new Thickness(6, 2, 6, 3), Margin = new Thickness(-6, 12, 0, 0), FontSize = 12.5 };
+        AutomationProperties.SetAutomationId(all, "SettingsExpandAll");
+        all.Click += (_, _) =>
+        {
+            AppCore.Engine.SetUiState("settings_all_open", AllSectionsOpen ? "0" : "1");
+            ShowSections();
+        };
+        _expandAll = all;
+        SettingsPanel.Children.Insert(_sectionParts.Count > 0 ? SettingsPanel.Children.IndexOf(_sectionParts[0].Header) : SettingsPanel.Children.Count, all);
+        ShowSections();
+    }
+
+    private HyperlinkButton? _expandAll;
+
+    private void ShowSections()
+    {
+        var all = AllSectionsOpen;
+        if (_expandAll != null)
+        {
+            _expandAll.Content = all ? "Bereiche einzeln aufklappen" : "Alle Bereiche aufklappen";
+            AutomationProperties.SetName(_expandAll, (string)_expandAll.Content);
+        }
+        foreach (var (title, _, arrow, body) in _sectionParts)
+        {
+            var open = all || title == _openSection;
+            body.Visibility = Ui.Visible(open);
+            arrow.Glyph = open ? "\uE70E" : "\uE70D";
+            arrow.Visibility = Ui.Visible(!all);
+        }
+    }
+
     /// <summary>Seitenleiste in Schwarz: wirkt sofort, die übrige Darstellung bleibt, wie sie ist.</summary>
     /// <summary>Normal zeigt nur das, was jeder braucht. Pro blendet alles ein (alles mit Tag „pro“).</summary>
     private void ShowPro(bool pro)
@@ -663,12 +799,162 @@ public sealed partial class SettingsView : UserControl
         await AppCore.Run(en => en.SetUiState("settings_pro", pro ? "1" : "0"));
     }
 
-    private async void SidebarBlack_Toggled(object sender, RoutedEventArgs e)
+    /// <summary>Panik-Modus (verspielt) oder seriöser Modus (ohne Effekte), auf allen Plattformen derselbe Wert.</summary>
+    private void FunMode_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        var value = SidebarBlackToggle.IsOn ? "1" : "0";
-        await AppCore.Run(en => en.SetUiState("sidebar_black", value));
-        App.Window?.ApplySidebarLook(rebuild: true);
+        App.Window?.SetPlayful(FunModeToggle.IsOn);
+    }
+
+    /// <summary>Ob der Kopf einer Mail neben den Namen auch die Mailadressen zeigt. Gilt ab der nächsten geöffneten Mail.</summary>
+    private void HeaderAddresses_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("header_addresses", HeaderAddressesToggle.IsOn ? "1" : "0");
+    }
+
+    /// <summary>Ob Big Thought auf der Startseite von sich aus Vorschläge macht.</summary>
+    private void Suggestions_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("bt_suggestions", SuggestionsToggle.IsOn ? "1" : "0");
+    }
+
+    /// <summary>Ob die KI von sich aus mitliest („Worum geht's“, Antwort-Bausteine). Geht nur mit eingerichteter KI.</summary>
+    private void AiAuto_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var want = AiAutoToggle.IsOn;
+        AppCore.Engine.SetUiState("ai_auto", want ? "1" : "0");
+        if (want && !AppCore.Engine.AiAuto())
+        {
+            App.Window?.ShowMessage("Erst die KI einrichten, dann geht das automatisch.");
+            _loading = true;
+            AiAutoToggle.IsOn = false;
+            _loading = false;
+        }
+    }
+
+    private void Briefing_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("briefing", BriefingToggle.IsOn ? "1" : "0");
+    }
+
+    // ---------- Stimme von Big Thought ----------
+
+    private VoiceSetup? _voiceSetup;
+
+    private static string VoiceProviderKey(int index) => index switch { 1 => "openai", 2 => "elevenlabs", _ => string.Empty };
+
+    private void ShowVoiceSetup(VoiceSetup setup, string status)
+    {
+        _voiceSetup = setup;
+        var before = _loading;
+        _loading = true;
+        VoiceProviderChoice.SelectedIndex = setup.provider switch { "openai" => 1, "elevenlabs" => 2, _ => 0 };
+        VoiceNameBox.Text = setup.voice;
+        _loading = before;
+        VoiceKeyBox.Password = string.Empty;
+        ShowVoiceFields();
+        VoiceStatus.Text = status.Length > 0 ? status : setup.hint;
+    }
+
+    private void ShowVoiceFields()
+    {
+        var provider = VoiceProviderKey(VoiceProviderChoice.SelectedIndex);
+        var net = provider.Length > 0;
+        VoiceKeyBox.Visibility = Ui.Visible(net);
+        VoiceNameBox.Visibility = Ui.Visible(net);
+        if (!net) return;
+        var openai = provider == "openai";
+        var has = openai ? _voiceSetup?.hasOpenaiKey == true : _voiceSetup?.hasElevenKey == true;
+        VoiceKeyBox.Header = (openai ? "OpenAI" : "ElevenLabs") + "-Schlüssel" + (openai ? " (platform.openai.com, „API keys“)" : " (elevenlabs.io, „API Keys“)");
+        VoiceKeyBox.PlaceholderText = has ? "Hinterlegt (leer lassen = unverändert)" : string.Empty;
+        VoiceNameBox.Header = openai ? "Stimme (leer = onyx; z. B. alloy, nova, shimmer)" : "Stimmen-Kennung (leer = George)";
+    }
+
+    private void Voice_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        Voice.On = VoiceToggle.IsOn;
+    }
+
+    private void VoiceProvider_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        VoiceKeyBox.Password = string.Empty;
+        VoiceNameBox.Text = string.Empty;
+        ShowVoiceFields();
+    }
+
+    private async void VoiceSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var provider = VoiceProviderKey(VoiceProviderChoice.SelectedIndex);
+            var voice = VoiceNameBox.Text.Trim();
+            var key = VoiceKeyBox.Password.Trim();
+            var setup = await AppCore.Run(en => en.SetVoiceSetup(provider, voice, provider == "openai" ? key : string.Empty, provider == "elevenlabs" ? key : string.Empty));
+            ShowVoiceSetup(setup, "Stimme gespeichert. " + setup.hint);
+        }
+        catch (Exception ex)
+        {
+            VoiceStatus.Text = "Ließ sich nicht speichern: " + ex.Message;
+        }
+    }
+
+    private async void VoiceTry_Click(object sender, RoutedEventArgs e)
+    {
+        var problem = await Voice.SpeakAsync("Hallo, ich bin Big Thought. Was kann ich für dich tun?");
+        if (problem.Length > 0) VoiceStatus.Text = problem;
+    }
+
+    // ---------- Postfach für Big Thought ----------
+
+    private void ShowMcpSetup(McpSetup setup, string status)
+    {
+        McpUrlBox.Text = setup.url;
+        McpTokenBox.Password = string.Empty;
+        McpTokenBox.PlaceholderText = setup.hasToken ? "Hinterlegt (leer lassen = unverändert)" : string.Empty;
+        McpCheckButton.IsEnabled = setup.url.Length > 0;
+        McpStatus.Text = status;
+    }
+
+    private async void McpSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var url = McpUrlBox.Text.Trim();
+            var token = McpTokenBox.Password.Trim();
+            var setup = await AppCore.Run(en => en.SetMcpSetup(url, token));
+            ShowMcpSetup(setup, setup.url.Length == 0 ? "Postfach-Zugriff ist aus." : "Gespeichert.");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Postfach-Server speichern: " + ex.Message);
+            McpStatus.Text = ex.Message;
+        }
+    }
+
+    private async void McpCheck_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            McpStatus.Text = "Prüfe …";
+            McpStatus.Text = await AppCore.Run(en => en.McpCheck());
+        }
+        catch (Exception ex)
+        {
+            McpStatus.Text = ex.Message;
+        }
+    }
+
+    private async void EventHint_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var value = EventHintToggle.IsOn ? "1" : "0";
+        await AppCore.Run(en => en.SetUiState("event_hints", value));
     }
 
     private void Save()

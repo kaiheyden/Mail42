@@ -31,6 +31,76 @@ public static class AttachmentActions
         return path;
     }
 
+    /// <summary>Der Ordner, in den zuletzt „Alle speichern“ gelegt hat (gemeinsamer Wert „attachment_folder“), sonst nichts.</summary>
+    public static string? RememberedFolder()
+    {
+        try
+        {
+            var folder = AppCore.Engine.UiState("attachment_folder");
+            return !string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder) ? folder : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Alle Anhänge einer Mail in einen Ordner speichern. Der Ordner wird beim ersten Mal gewählt und gemerkt;
+    /// mit <paramref name="choose"/> wird neu gefragt. Dateien, die Programme ausführen können, bleiben außen vor.
+    /// </summary>
+    public static async Task SaveAllAsync(XamlRoot root, ElementTheme theme, long id, IReadOnlyList<string> names, Action<string> tell, bool choose)
+    {
+        try
+        {
+            string? folder;
+            if (LaunchOptions.Current.TestHooks)
+            {
+                // In den automatischen Klicktests gibt es niemanden, der einen Ordner wählt.
+                folder = Path.Combine(AppCore.DataDir, "gespeichert");
+            }
+            else
+            {
+                folder = choose ? null : RememberedFolder();
+                if (folder == null)
+                {
+                    var picker = new Windows.Storage.Pickers.FolderPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.Downloads };
+                    picker.FileTypeFilter.Add("*");
+                    WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
+                    var picked = await picker.PickSingleFolderAsync();
+                    if (picked == null) return; // abgebrochen
+                    folder = picked.Path;
+                    var remember = folder;
+                    await AppCore.Run(en => en.SetUiState("attachment_folder", remember));
+                }
+            }
+            Directory.CreateDirectory(folder);
+            var saved = 0;
+            var skipped = 0;
+            for (var i = 0; i < names.Count; i++)
+            {
+                var name = SafeName(names[i]);
+                if (Risky.Contains(Path.GetExtension(name)))
+                {
+                    skipped++;
+                    continue;
+                }
+                var index = (uint)i;
+                var data = await AppCore.Run(en => en.Attachment(id, index));
+                await File.WriteAllBytesAsync(FreePath(folder, name), data.data);
+                saved++;
+            }
+            var text = saved == 1 ? $"1 Anhang gespeichert in {folder}" : $"{saved} Anhänge gespeichert in {folder}";
+            if (skipped > 0) text += $". {skipped} ausgelassen, weil sie Programme ausführen können: bitte einzeln speichern.";
+            tell(text);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Alle Anhänge speichern: " + ex);
+            tell("Die Anhänge ließen sich nicht speichern: " + ex.Message);
+        }
+    }
+
     /// <summary>Anhang öffnen: PDFs im eingebauten Betrachter, alles andere mit dem Programm von Windows.</summary>
     public static async Task OpenAsync(XamlRoot root, ElementTheme theme, long id, int index, string fileName, string mimeType, Action<string> tell)
     {

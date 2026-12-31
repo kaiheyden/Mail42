@@ -1,5 +1,5 @@
 //! Passwörter und Anmelde-Schlüssel liegen im Schlüsselbund des Betriebssystems
-//! (Windows: Anmeldeinformationsverwaltung, Mac: Schlüsselbund), nie in der Datenbank.
+//! (Windows: Anmeldeinformationsverwaltung, Mac und iPhone: Schlüsselbund), nie in der Datenbank.
 //! Nur auf Linux (Entwicklung, automatische Tests) gibt es einen Ersatzspeicher.
 
 use crate::error::{Mail42Error, Result};
@@ -82,16 +82,16 @@ fn raw_get(_store: &Store, key: &str) -> Option<String> {
 /// Alte einzelne Einträge werden beim ersten Lesen in den Tresor übernommen (dafür fragt der Mac
 /// ein letztes Mal je Eintrag) und danach nicht mehr angefasst. Gelöschtes bleibt im Tresor als
 /// „gelöscht“ vermerkt, damit kein alter Eintrag wieder auflebt.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 const VAULT: &str = "tresor";
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn vault_entry() -> Option<keyring::Entry> {
     keyring::Entry::new(SERVICE, VAULT).ok()
 }
 
 /// Lädt den Tresor beim ersten Zugriff in den Speicher. Danach wird nur noch geschrieben.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn vault(
 ) -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, Option<String>>>> {
     use std::collections::HashMap;
@@ -114,7 +114,7 @@ fn vault(
     guard
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn vault_save(map: &std::collections::HashMap<String, Option<String>>) -> Result<()> {
     let text = serde_json::to_string(map).map_err(|e| Mail42Error::Credentials(e.to_string()))?;
     vault_entry()
@@ -123,7 +123,7 @@ fn vault_save(map: &std::collections::HashMap<String, Option<String>>) -> Result
         .map_err(|e| Mail42Error::Credentials(e.to_string()))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
     let mut guard = vault();
     let map = guard.as_mut().ok_or_else(|| {
@@ -141,7 +141,7 @@ fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
     saved
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn raw_get(_store: &Store, key: &str) -> Option<String> {
     let mut guard = vault();
     let map = guard.as_mut()?;
@@ -164,13 +164,13 @@ fn raw_get(_store: &Store, key: &str) -> Option<String> {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
 fn raw_set(store: &Store, key: &str, value: Option<&str>) -> Result<()> {
     let _ = SERVICE;
     store.set_dev_secret(key, value)
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
 fn raw_get(store: &Store, key: &str) -> Option<String> {
     store.dev_secret(key)
 }
@@ -242,19 +242,19 @@ mod tests {
             .collect();
         set_password(&store, 990_071, &long).unwrap();
         assert_eq!(password(&store, 990_071).unwrap(), long);
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         assert!(store.dev_secret("account-990071-teil3").is_some());
 
         // Wird der Wert wieder kurz, bleiben keine Reste liegen.
         set_password(&store, 990_071, "wieder kurz").unwrap();
         assert_eq!(password(&store, 990_071).unwrap(), "wieder kurz");
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         assert!(store.dev_secret("account-990071-teil0").is_none());
 
         set_password(&store, 990_071, &long).unwrap();
         delete_password(&store, 990_071);
         assert!(password(&store, 990_071).is_err());
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         assert!(store.dev_secret("account-990071-teil1").is_none());
     }
 }
